@@ -1077,6 +1077,29 @@ The OSC messages themselves are not relayed to other connected OSC clients.
       - Type: Int
       - Range: 1 to 16
 
+#### /midi/clock
+- Description: A MIDI Clock Message
+  - Arguments: None
+
+#### /midi/start
+- Description: A MIDI Start Message
+  - Arguments: None
+
+#### /midi/stop
+- Description: A MIDI Stop Message
+  - Arguments: None
+
+#### /midi/continue
+- Description: A MIDI Continue Message
+  - Arguments: None
+
+- #### /midi/song_position
+- Description: A MIDI Song Position Message
+  - Arguments:
+    - 0
+      - Description: Song Position
+      - Type: Int
+      - Range: 0 to 16383
 
 ## Other Settings and Controls
 

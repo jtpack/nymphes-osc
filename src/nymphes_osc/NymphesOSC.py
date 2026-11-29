@@ -328,6 +328,31 @@ class NymphesOSC:
             self._on_osc_message_midi_program_change,
             needs_reply_address=True
         )
+        self._dispatcher.map(
+            '/midi/clock',
+            self._on_osc_message_midi_clock,
+            needs_reply_address=True
+        )
+        self._dispatcher.map(
+            '/midi/start',
+            self._on_osc_message_midi_start,
+            needs_reply_address=True
+        )
+        self._dispatcher.map(
+            '/midi/stop',
+            self._on_osc_message_midi_stop,
+            needs_reply_address=True
+        )
+        self._dispatcher.map(
+            '/midi/continue',
+            self._on_osc_message_midi_continue,
+            needs_reply_address=True
+        )
+        self._dispatcher.map(
+            '/midi/song_position',
+            self._on_osc_message_midi_song_position,
+            needs_reply_address=True
+        )
         self._dispatcher.set_default_handler(
             self._on_other_osc_message,
             needs_reply_address=True
@@ -1485,6 +1510,79 @@ class NymphesOSC:
         except Exception as e:
             # Send status update and log it
             status = f'Failed to handle MIDI over OSC'
+            self._send_error_message_to_osc_clients(status, str(e))
+            self.logger.exception(f'{status}')
+
+    def _on_osc_message_midi_clock(self, sender_ip, address, *args):
+        """
+        An OSC client has just sent a message to send a MIDI clock message.
+        :param sender_ip: This is the automatically-detected IP address of the sender
+        :param address: (str) The OSC address of the message
+        :param *args: The OSC message's arguments
+        :return:
+        """
+        self.logger.info(f'Received MIDI clock via OSC')
+        self._nymphes_midi.on_midi_over_osc(msg=mido.Message('clock'))
+
+    def _on_osc_message_midi_start(self, sender_ip, address, *args):
+        """
+        An OSC client has just sent a message to send a MIDI start message.
+        :param sender_ip: This is the automatically-detected IP address of the sender
+        :param address: (str) The OSC address of the message
+        :param *args: The OSC message's arguments
+        :return:
+        """
+        self.logger.info(f'Received MIDI start via OSC')
+        self._nymphes_midi.on_midi_over_osc(msg=mido.Message('start'))
+        
+    def _on_osc_message_midi_stop(self, sender_ip, address, *args):
+        """
+        An OSC client has just sent a message to send a MIDI stop message.
+        :param sender_ip: This is the automatically-detected IP address of the sender
+        :param address: (str) The OSC address of the message
+        :param *args: The OSC message's arguments
+        :return:
+        """
+        self.logger.info(f'Received MIDI stop via OSC')
+        self._nymphes_midi.on_midi_over_osc(msg=mido.Message('stop'))
+        
+    def _on_osc_message_midi_continue(self, sender_ip, address, *args):
+        """
+        An OSC client has just sent a message to send a MIDI continue message.
+        :param sender_ip: This is the automatically-detected IP address of the sender
+        :param address: (str) The OSC address of the message
+        :param *args: The OSC message's arguments
+        :return:
+        """
+        self.logger.info(f'Received MIDI continue via OSC')
+        self._nymphes_midi.on_midi_over_osc(msg=mido.Message('continue'))
+
+    def _on_osc_message_midi_song_position(self, sender_ip, address, *args):
+        """
+        An OSC client has just sent a message to send a MIDI song position message.
+        :param sender_ip: This is the automatically-detected IP address of the sender
+        :param address: (str) The OSC address of the message
+        :param *args: The OSC message's arguments
+        :return:
+        """
+        # Make sure that arguments were supplied
+        if len(args) == 0:
+            self.logger.warning(f'Received {address} from {sender_ip[0]} without any arguments')
+            return
+
+        try:
+            self.logger.debug(f'Received {address} {args} from {sender_ip[0]}')
+
+            self._nymphes_midi.on_midi_over_osc(
+                msg=mido.Message(
+                    'songpos',
+                    pos=int(args[0])
+                )
+            )
+
+        except Exception as e:
+            # Send status update and log it
+            status = f'Failed to handle MIDI song position over OSC'
             self._send_error_message_to_osc_clients(status, str(e))
             self.logger.exception(f'{status}')
 
