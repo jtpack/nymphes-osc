@@ -1229,7 +1229,7 @@ class NymphesOSC:
         try:
             value = args[0]
 
-            self.logger.info(f'Received {address} {value} from {sender_ip[0]}')
+            self.logger.debug(f'Received {address} {value} from {sender_ip[0]}')
 
             self._nymphes_midi.set_mod_wheel(value)
 
@@ -1255,7 +1255,7 @@ class NymphesOSC:
         try:
             value = args[0]
 
-            self.logger.info(f'Received {address} {value} from {sender_ip[0]}')
+            self.logger.debug(f'Received {address} {value} from {sender_ip[0]}')
 
             self._nymphes_midi.set_channel_aftertouch(value)
 
@@ -1282,7 +1282,7 @@ class NymphesOSC:
         try:
             value = args[0]
 
-            self.logger.info(f'Received {address} {value} from {sender_ip[0]}')
+            self.logger.debug(f'Received {address} {value} from {sender_ip[0]}')
 
             self._nymphes_midi.set_sustain_pedal(value)
 
@@ -1521,7 +1521,7 @@ class NymphesOSC:
         :param *args: The OSC message's arguments
         :return:
         """
-        self.logger.info(f'Received MIDI clock via OSC')
+        self.logger.debug(f'Received MIDI clock via OSC')
         self._nymphes_midi.on_midi_over_osc(msg=mido.Message('clock'))
 
     def _on_osc_message_midi_start(self, sender_ip, address, *args):
@@ -1532,7 +1532,7 @@ class NymphesOSC:
         :param *args: The OSC message's arguments
         :return:
         """
-        self.logger.info(f'Received MIDI start via OSC')
+        self.logger.debug(f'Received MIDI start via OSC')
         self._nymphes_midi.on_midi_over_osc(msg=mido.Message('start'))
         
     def _on_osc_message_midi_stop(self, sender_ip, address, *args):
@@ -1543,7 +1543,7 @@ class NymphesOSC:
         :param *args: The OSC message's arguments
         :return:
         """
-        self.logger.info(f'Received MIDI stop via OSC')
+        self.logger.debug(f'Received MIDI stop via OSC')
         self._nymphes_midi.on_midi_over_osc(msg=mido.Message('stop'))
         
     def _on_osc_message_midi_continue(self, sender_ip, address, *args):
@@ -1554,7 +1554,7 @@ class NymphesOSC:
         :param *args: The OSC message's arguments
         :return:
         """
-        self.logger.info(f'Received MIDI continue via OSC')
+        self.logger.debug(f'Received MIDI continue via OSC')
         self._nymphes_midi.on_midi_over_osc(msg=mido.Message('continue'))
 
     def _on_osc_message_midi_song_position(self, sender_ip, address, *args):
