@@ -528,7 +528,15 @@ class NymphesOSC:
             msg.add_arg(ip_address_string)
             msg.add_arg(port)
             msg = msg.build()
-            osc_client.send(msg)
+            try:
+                # It's possible that we had to unregister a client because
+                # it was no longer reachable, so if we have an exception
+                # while letting it know that it's been unregistered then
+                # we don't want this to crash the entire app!
+                #
+                osc_client.send(msg)
+            except OSError:
+                pass
 
             # Send status update and log it
             status = f'Unregistered client ({ip_address_string}:{port})'
@@ -627,7 +635,10 @@ class NymphesOSC:
             osc_client = self._osc_clients_dict[osc_client_key]
             try:
                 osc_client.send(msg)
-            except OSError as e:
+            except BlockingIOError:
+                logger.warning(f"Cannot send {address} {args} - OSC send temporarily unavailable for {osc_client_key}")
+            
+            except Exception as e:
                 logger.warning(f"Failed to send {address} {args} to OSC client at {osc_client_key}. Removing the client. ({e})")
 
                 # Remove the client

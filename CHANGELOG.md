@@ -4,6 +4,7 @@
 - Improved logging of log levels (now shows string instead of number)
 - OSC clients are automatically unregistered if they become unreachable
 - MIDI over OSC functionality added
+- Improved handling of OSC messages that couldn't be sent to clients (because they are unreachable or an error occurs)
 
 
 ## v1.0.2
