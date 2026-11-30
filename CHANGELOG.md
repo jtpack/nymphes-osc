@@ -5,6 +5,7 @@
 - OSC clients are automatically unregistered if they become unreachable
 - MIDI over OSC functionality added
 - Improved handling of OSC messages that couldn't be sent to clients (because they are unreachable or an error occurs)
+- Some INFO logs are now DEBUG in order to keep logging easier to read
 
 
 ## v1.0.2

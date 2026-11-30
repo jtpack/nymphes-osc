@@ -1625,7 +1625,7 @@ class NymphesOSC:
             # Get the value
             value = args[0]
 
-            self.logger.info(f'Received {address} {value} from {sender_ip[0]}')
+            self.logger.debug(f'Received {address} {value} from {sender_ip[0]}')
 
             if isinstance(value, int):
                 try:
@@ -1720,19 +1720,19 @@ class NymphesOSC:
                 self._send_osc_to_all_clients(f'/{name}', *value)
 
                 # Log the notification
-                self.logger.info(f'{name} {value}')
+                self.logger.debug(f'{name} {value}')
 
             elif value is None:
                 self._send_osc_to_all_clients(f'/{name}')
 
                 # Log the notification
-                self.logger.info(f'{name}')
+                self.logger.debug(f'{name}')
 
             else:
                 self._send_osc_to_all_clients(f'/{name}', value)
 
                 # Log the notification
-                self.logger.info(f'{name} {value}')
+                self.logger.debug(f'{name} {value}')
 
         elif name in MidiConnectionEvents.all_values():
             if isinstance(value, tuple):
@@ -1760,19 +1760,19 @@ class NymphesOSC:
                 self._send_osc_to_all_clients(f'/{name}', *value)
 
                 # Log the notification
-                self.logger.info(f'{name} {value}')
+                self.logger.debug(f'Other message {name} {value}')
 
             elif value is None:
                 self._send_osc_to_all_clients(f'/{name}')
 
                 # Log the notification
-                self.logger.info(f'{name}')
+                self.logger.debug(f'Other message {name}')
 
             else:
                 self._send_osc_to_all_clients(f'/{name}', value)
 
                 # Log the notification
-                self.logger.info(f'{name} {value}')
+                self.logger.debug(f'Other message {name} {value}')
 
     def _get_local_ip_address(self):
         """
