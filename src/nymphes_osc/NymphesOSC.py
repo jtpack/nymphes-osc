@@ -417,7 +417,7 @@ class NymphesOSC:
             self._osc_clients_dict[(host, port)] = client
 
             # Send status update and log it
-            status = f'Registered OSC client ({host}:{port})'
+            status = f'client_registered {host} {port}'
             self._send_status_to_osc_clients(status)
             self.logger.info(status)
         else:
@@ -539,12 +539,12 @@ class NymphesOSC:
                 pass
 
             # Send status update and log it
-            status = f'Unregistered client ({ip_address_string}:{port})'
+            status = f'client_unregistered {ip_address_string} {port}'
             self._send_status_to_osc_clients(status)
             self.logger.info(status)
 
         else:
-            self.logger.warning(f'{ip_address_string}:{port} was not a registered client')
+            self.logger.warning(f'{ip_address_string} {port} was not a registered client')
 
     def _start_osc_server(self):
         # Create the OSC Server and start it on a background thread
@@ -554,7 +554,7 @@ class NymphesOSC:
         self._osc_server_thread.start()
 
         # Send status update and log it
-        status = f'Listening for OSC messages on {self.in_host}:{self.in_port}'
+        status = f'Listening for OSC messages on {self.in_host} {self.in_port}'
         self._send_status_to_osc_clients(status)
         self.logger.info(status)
 
