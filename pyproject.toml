@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=61.0.0", "wheel"]
+requires = ["setuptools>=77.0.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -8,9 +8,8 @@ version = "1.0.3"
 description = "A command-line app which allows OSC communication with the Dreadbox Nymphes MIDI synthesizer"
 readme = "README.md"
 authors = [{name = "Scott Lumsden", email = "jtpack@gmail.com"}]
-license = { file = "LICENSE"}
+license = "MIT"
 classifiers = [
-    "License :: OSI Approved :: MIT License",
     "Programming Language :: Python",
     "Programming Language :: Python :: 3",
 ]
@@ -19,13 +18,15 @@ dependencies = [
     "mido",
     "python-osc",
     "protobuf",
-    "netifaces",
+    "ifaddr",
     "zeroconf",
-    "pyinstaller",
     "python_rtmidi; sys_platform != 'win32'"
 ]
 
 requires-python = ">=3.9"
+
+[project.optional-dependencies]
+build = ['pyinstaller']
 
 [project.scripts]
 nymphes-osc = "nymphes_osc.__main__:main"

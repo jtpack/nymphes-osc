@@ -5,6 +5,14 @@ import os
 
 # Determine the root directory for data files (config files, logs, etc)
 def get_data_files_directory_path():
+    # Allow an environment variable to override the default location.
+    # This is primarily for use when running on Akai MPC standalone
+    # hardware.
+    #
+    data_dir = os.environ.get('NYMPHES_OSC_DATA_DIR')
+    if data_dir:
+        return Path(data_dir).expanduser()
+
     os_name = platform.system()
 
     if os_name == 'Darwin':

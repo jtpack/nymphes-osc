@@ -6,6 +6,9 @@
 - MIDI over OSC functionality added
 - Improved handling of OSC messages that couldn't be sent to clients (because they are unreachable or an error occurs)
 - Some INFO logs are now DEBUG in order to keep logging easier to read
+- Replaced netifaces package requirement with ifaddr
+- Made pyinstaller an optional requirement
+- Made it possible to specify nymphes-osc data folder using an environment variable, which will help when running on Akai MPC
 
 
 ## v1.0.2

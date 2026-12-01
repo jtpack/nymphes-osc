@@ -10,7 +10,7 @@ from nymphes_midi.NymphesPreset import NymphesPreset
 from nymphes_midi.PresetEvents import PresetEvents
 from nymphes_midi.MidiConnectionEvents import MidiConnectionEvents
 from nymphes_osc.file_locations import get_data_files_directory_path
-import netifaces
+import ifaddr
 import logging
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
@@ -1781,26 +1781,16 @@ class NymphesOSC:
         return '127.0.0.1'
         :return: str
         """
-        # Get a list of all network interfaces
-        interfaces = netifaces.interfaces()
-
-        for iface in interfaces:
-            try:
-                # Get the addresses associated with the interface
-                addresses = netifaces.ifaddresses(iface)
-
-                # Extract the IPv4 addresses (if available)
-                if netifaces.AF_INET in addresses:
-                    ip_info = addresses[netifaces.AF_INET][0]
-                    ip_address = ip_info['addr']
-                    if ip_address != '127.0.0.1':
-                        return ip_address
-
-            except Exception as e:
-                self.logger.warning(f'Failed to detect local IP address ({e})')
-
-                # Default to localhost
-                return '127.0.0.1'
+        try:
+            for adapter in ifaddr.get_adapters():
+                for ip in adapter.ips:
+                    if ip.is_IPv4:
+                        if ip.ip != '127.0.0.1':
+                            return ip.ip
+        except Exception as e:
+            self.logger.warning(f'Faile to detect local IP address ({e})')
+            # Default to localhost
+            return '127.0.0.1'
 
         # If we get here, then no IP Address other than 127.0.0.1 was found
         return '127.0.0.1'
