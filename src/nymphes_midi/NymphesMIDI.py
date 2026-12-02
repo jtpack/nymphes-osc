@@ -1817,9 +1817,9 @@ class NymphesMIDI:
         #
 
         if self._midi_feedback_suppression_enabled:
-            num_messages = len(self._midi_feedback_suppression_messages_list)
+            msg_bytes = msg.bytes()
             for recent_msg in self._midi_feedback_suppression_messages_list:
-                if msg.bytes() == recent_msg.bytes():
+                if msg.type == recent_msg.type and msg_bytes == recent_msg.bytes():
                     #
                     # This is a message we recently sent to MIDI outputs,
                     # so feedback is occurring.
