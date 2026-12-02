@@ -1528,20 +1528,25 @@ class NymphesMIDI:
         Send a MIDI message to all connected MIDI Output ports and
         store a copy of the message in the recently-sent MIDI messages
         list (for feedback suppression).
-        :param msg: A mido MIDI message
-        :return:
         """
+        # If there are no MIDI output ports, there is nothing to do.
+        if (
+                self._virtual_midi_output_port_object is None
+                and not self._connected_midi_output_port_objects
+        ):
+            return
+
         # Send to the virtual MIDI output port if it exists
         if self._virtual_midi_output_port_object is not None:
-            self._send_to_midi_output_port(msg, self._virtual_midi_output_port_object)
+            self._send_to_midi_output_port(
+                msg, self._virtual_midi_output_port_object
+            )
 
         # Send to all connected MIDI ports
         for port_object in self._connected_midi_output_port_objects:
             self._send_to_midi_output_port(msg, port_object)
 
-        # If feedback suppression is enabled, store the message in
-        # the recently-sent messages list with an expiry time
-        #
+        # Store the message for feedback suppression
         if self._midi_feedback_suppression_enabled:
             if msg.type != 'sysex':
                 msg.time = time.time() + self._midi_feedback_suppression_messages_list_retention_time_sec
