@@ -124,7 +124,7 @@ def main():
     try:
         while True:
             nymphes_osc.update()
-            time.sleep(0.0001)
+            time.sleep(0.002)
     except KeyboardInterrupt:
         logger.warning(f'nymphes-osc is about to close')
         nymphes_osc.stop_osc_server()
