@@ -26,7 +26,9 @@ class NymphesMIDI:
             notification_callback_function,
             log_level=logging.WARNING,
             presets_directory_path=None,
-            should_connect_first_detected_nymphes=True
+            should_connect_first_detected_nymphes=True,
+            enable_midi_ports=True,
+            nymphes_midi_channel=1
     ):
         # If this is True then connect to the first detected Nymphes, when it
         # is detected
@@ -112,7 +114,11 @@ class NymphesMIDI:
 
         # The MIDI channel to use when communicating with Nymphes.
         # This is non-zero-referenced, so 1 is channel 1.
-        self._nymphes_midi_channel = 1
+        self._nymphes_midi_channel = nymphes_midi_channel
+
+        # If True, then we scan for non-Nymphes MIDI ports and allow
+        # their use for connecting to MIDI controllers, etc.
+        self._enable_midi_ports = enable_midi_ports
 
         # MIDI Input port for messages from Nymphes
         self._nymphes_midi_input_port_object = None
@@ -170,9 +176,13 @@ class NymphesMIDI:
         # MIDI Feedback Suppression
         #
 
-        # Enable MIDI Feedback Suppression by default, ignoring
-        # any copies we receive of recently-sent MIDI messages
-        self._midi_feedback_suppression_enabled = True
+        # If MIDI ports are enabled, then also enable
+        # MIDI Feedback Suppression, ignoring any copies
+        # we receive of recently-sent MIDI messages.
+        if self._enable_midi_ports:
+            self._midi_feedback_suppression_enabled = True
+        else:
+            self._midi_feedback_suppression_enabled = False
 
         # How long to keep recently-sent MIDI messages
         self._midi_feedback_suppression_messages_list_retention_time_sec = 0.1
@@ -2393,28 +2403,29 @@ class NymphesMIDI:
             #
             # Non-Nymphes Ports
             #
-            if set(non_nymphes_port_names) != set(self._detected_midi_inputs):
-                #
-                # Handle ports that are no longer detected
-                #
-                for port_name in self._detected_midi_inputs:
-                    if port_name not in non_nymphes_port_names:
-                        # This port is no longer detected.
-                        self._detected_midi_inputs.remove(port_name)
+            if self._enable_midi_ports:
+                if set(non_nymphes_port_names) != set(self._detected_midi_inputs):
+                    #
+                    # Handle ports that are no longer detected
+                    #
+                    for port_name in self._detected_midi_inputs:
+                        if port_name not in non_nymphes_port_names:
+                            # This port is no longer detected.
+                            self._detected_midi_inputs.remove(port_name)
 
-                        # Call the event handler
-                        self._on_midi_input_port_no_longer_detected(port_name)
+                            # Call the event handler
+                            self._on_midi_input_port_no_longer_detected(port_name)
 
-                #
-                # Handle newly-detected MIDI ports
-                #
-                for port_name in non_nymphes_port_names:
-                    if port_name not in self._detected_midi_inputs:
-                        # This port has just been detected.
-                        self._detected_midi_inputs.append(port_name)
+                    #
+                    # Handle newly-detected MIDI ports
+                    #
+                    for port_name in non_nymphes_port_names:
+                        if port_name not in self._detected_midi_inputs:
+                            # This port has just been detected.
+                            self._detected_midi_inputs.append(port_name)
 
-                        # Call the event handler
-                        self._on_midi_input_port_detected(port_name)
+                            # Call the event handler
+                            self._on_midi_input_port_detected(port_name)
 
         except InvalidPortError:
             # Sometimes an exception is thrown when trying to get port names.
@@ -2478,28 +2489,29 @@ class NymphesMIDI:
             #
             # Non-Nymphes Ports
             #
-            if set(non_nymphes_port_names) != set(self._detected_midi_outputs):
-                #
-                # Handle ports that are no longer detected
-                #
-                for port_name in self._detected_midi_outputs:
-                    if port_name not in non_nymphes_port_names:
-                        # This port is no longer detected.
-                        self._detected_midi_outputs.remove(port_name)
+            if self._enable_midi_ports:
+                if set(non_nymphes_port_names) != set(self._detected_midi_outputs):
+                    #
+                    # Handle ports that are no longer detected
+                    #
+                    for port_name in self._detected_midi_outputs:
+                        if port_name not in non_nymphes_port_names:
+                            # This port is no longer detected.
+                            self._detected_midi_outputs.remove(port_name)
 
-                        # Call the event handler
-                        self._on_midi_output_port_no_longer_detected(port_name)
+                            # Call the event handler
+                            self._on_midi_output_port_no_longer_detected(port_name)
 
-                #
-                # Handle newly-detected MIDI ports
-                #
-                for port_name in non_nymphes_port_names:
-                    if port_name not in self._detected_midi_outputs:
-                        # This port has just been detected.
-                        self._detected_midi_outputs.append(port_name)
+                    #
+                    # Handle newly-detected MIDI ports
+                    #
+                    for port_name in non_nymphes_port_names:
+                        if port_name not in self._detected_midi_outputs:
+                            # This port has just been detected.
+                            self._detected_midi_outputs.append(port_name)
 
-                        # Call the event handler
-                        self._on_midi_output_port_detected(port_name)
+                            # Call the event handler
+                            self._on_midi_output_port_detected(port_name)
 
         except InvalidPortError:
             # Sometimes an exception is thrown when trying to get port names.

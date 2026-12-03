@@ -92,6 +92,12 @@ def main():
         help='Optional. The path for preset files'
     )
 
+    parser.add_argument(
+        '--disable_midi_ports',
+        action='store_true',
+        help='Optional. If this flag is present, then do not scan for or use external MIDI input and output ports'
+    )
+
     args = parser.parse_args()
 
     if args.presets_directory_path == '':
@@ -115,7 +121,8 @@ def main():
         osc_log_level=log_level_for_name(args.osc_log_level),
         midi_log_level=log_level_for_name(args.midi_log_level),
         presets_directory_path=presets_directory_path,
-        should_connect_first_detected_nymphes=True
+        should_connect_first_detected_nymphes=True,
+        disable_midi_ports=args.disable_midi_ports
     )
 
     #

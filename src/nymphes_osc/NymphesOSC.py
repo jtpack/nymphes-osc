@@ -93,7 +93,8 @@ class NymphesOSC:
             osc_log_level=logging.INFO,
             midi_log_level=logging.INFO,
             presets_directory_path=None,
-            should_connect_first_detected_nymphes=True
+            should_connect_first_detected_nymphes=True,
+            disable_midi_ports=False
     ):
         def log_level_to_string(log_level):
             if log_level == logging.DEBUG:
@@ -122,13 +123,16 @@ class NymphesOSC:
         self.logger.info(f'nymphes_midi_log_level: {log_level_to_string(midi_log_level)}')
         self.logger.info(f'presets_directory_path: {presets_directory_path}')
         self.logger.info(f'should_connect_first_detected_nymphes: {should_connect_first_detected_nymphes}')
+        self.logger.info(f'disable_midi_ports: {disable_midi_ports}')
 
         # Create NymphesMidi object
         self._nymphes_midi = NymphesMIDI(
             notification_callback_function=self._on_nymphes_notification,
             log_level=midi_log_level,
             presets_directory_path=presets_directory_path,
-            should_connect_first_detected_nymphes=should_connect_first_detected_nymphes
+            should_connect_first_detected_nymphes=should_connect_first_detected_nymphes,
+            enable_midi_ports=not disable_midi_ports,
+            nymphes_midi_channel=nymphes_midi_channel
         )
 
         # The MIDI channel Nymphes is set to use.

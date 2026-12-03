@@ -144,7 +144,15 @@ Make sure you have Cmake installed
 `--presets_directory_path "PATH"`
   - The path to use for preset files
   - Type: String. Use quotes around the path.
-  - Optional. If not supplied, then use ~/nymphes_presets
+  - Optional. If not supplied, then use the default:
+    - On macOS, this is ~/Library/Application Support/nymphes-osc/presets
+    - On all other platforms this is ~/nymphes-osc data/presets
+
+`--disable_midi_ports`
+  - Prevents scanning for and using MIDI input and output ports for connecting MIDI controllers
+  - Type: Flag.
+  - Optional. If not supplied, then MIDI input and output ports will be enabled.
+
 
 You can also use `nymphes-osc --help` to see a help message listing the arguments
 
