@@ -1,5 +1,5 @@
 import time
-from queue import Queue
+from queue import SimpleQueue, Empty
 import copy
 from pathlib import Path
 import logging
@@ -170,7 +170,7 @@ class NymphesMIDI:
 
         # Add a queue for the virtual output port (if it exists)
         if self.should_create_virtual_midi_ports:
-            self._midi_message_send_queues_dict[self._virtual_midi_output_port_object] = Queue()
+            self._midi_message_send_queues_dict[self._virtual_midi_output_port_object] = SimpleQueue()
 
         #
         # MIDI Feedback Suppression
@@ -286,7 +286,7 @@ class NymphesMIDI:
         # A queue for notifying clients when things change.
         # It will contain dicts with the following keys:
         # 'name', 'value'
-        self._notification_queue = Queue()
+        self._notification_queue = SimpleQueue()
 
     @property
     def logging_enabled(self):
@@ -474,11 +474,12 @@ class NymphesMIDI:
 
         # Send Queued Notifications
         #
-        while not self._notification_queue.empty():
-            # Get the data for the notification
-            data = self._notification_queue.get()
+        while True:
+            try:
+                data = self._notification_queue.get_nowait()
+            except Empty:
+                break
 
-            # Call the callback
             self._notification_callback_function(data['name'], data['value'])
 
         # Receive MIDI Messages
@@ -601,8 +602,12 @@ class NymphesMIDI:
         # Send All Queued MIDI Messages to Nymphes
         #
         if self._nymphes_midi_message_send_queue is not None:
-            while not self._nymphes_midi_message_send_queue.empty():
-                msg = self._nymphes_midi_message_send_queue.get()
+            while True:
+                try:
+                    msg = self._nymphes_midi_message_send_queue.get_nowait()
+                except Empty:
+                    break
+
                 try:
                     self._nymphes_midi_output_port_object.send(msg)
                 except rtmidi.SystemError as e:
@@ -611,11 +616,12 @@ class NymphesMIDI:
         # Send All Queued Messages to MIDI output ports
         #
         for port, queue in self._midi_message_send_queues_dict.items():
-            while not queue.empty():
-                # Remove the message from the queue
-                msg = queue.get()
+            while True:
+                try:
+                    msg = queue.get_nowait()
+                except Empty:
+                    break
 
-                # Send it
                 try:
                     port.send(msg)
                 except rtmidi.SystemError as e:
@@ -687,7 +693,7 @@ class NymphesMIDI:
             self._nymphes_midi_output_port_object = mido.open_output(output_port_name)
 
             # Create a MIDI message send queue for it
-            self._nymphes_midi_message_send_queue = Queue()
+            self._nymphes_midi_message_send_queue = SimpleQueue()
 
             self.logger.info(f'Connected Nymphes MIDI output port ({output_port_name})')
 
@@ -864,7 +870,7 @@ class NymphesMIDI:
         self.logger.info(f'Connected MIDI output port ({port_name})')
 
         # Create a message send queue for the port
-        self._midi_message_send_queues_dict[port] = Queue()
+        self._midi_message_send_queues_dict[port] = SimpleQueue()
 
         # Notify Client
         self.add_notification(
