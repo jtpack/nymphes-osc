@@ -2,7 +2,7 @@ import threading
 import socket
 from zeroconf import ServiceInfo, Zeroconf
 from pythonosc.udp_client import SimpleUDPClient
-from pythonosc.dispatcher import Dispatcher
+from nymphes_osc.FastDispatcher import FastDispatcher
 from pythonosc.osc_server import BlockingOSCUDPServer
 from pythonosc.osc_message_builder import OscMessageBuilder
 from nymphes_midi.NymphesMIDI import NymphesMIDI
@@ -157,7 +157,7 @@ class NymphesOSC:
         #
         self._osc_server = None
         self._osc_server_thread = None
-        self._dispatcher = Dispatcher()
+        self._dispatcher = FastDispatcher()
 
         # mDNS Advertisement Objects
         self._mdns_service_info = None
