@@ -635,8 +635,7 @@ class NymphesOSC:
             msg.add_arg(arg)
         msg = msg.build()
 
-        for osc_client_key in self._osc_clients_dict.keys():
-            osc_client = self._osc_clients_dict[osc_client_key]
+        for osc_client_key, osc_client in self._osc_clients_dict.copy().items():
             try:
                 osc_client.send(msg)
             except BlockingIOError:
