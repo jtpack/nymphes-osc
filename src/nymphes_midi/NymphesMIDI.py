@@ -608,8 +608,13 @@ class NymphesMIDI:
                 except Empty:
                     break
 
+                port = self._nymphes_midi_output_port_object
+
+                if port is None:
+                    continue
+
                 try:
-                    self._nymphes_midi_output_port_object.send(msg)
+                    port.send(msg)
                 except rtmidi.SystemError as e:
                     self.logger.error(f'Failed to send MIDI message to Nymphes ({e})')
 
@@ -2216,7 +2221,7 @@ class NymphesMIDI:
         bank_name = bank_names[bank_num]
 
         # Calculate the preset number (1 to 7)
-        preset_number = f'{(program_num % 7) + 1}'
+        preset_number = (program_num % 7) + 1
 
         return bank_name, preset_number
 
