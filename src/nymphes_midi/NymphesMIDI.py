@@ -127,7 +127,7 @@ class NymphesMIDI:
         self._nymphes_midi_output_port_object = None
 
         # MIDI Port Scanning Timer
-        self._midi_port_scan_interval_sec = 2.0
+        self._midi_port_scan_interval_sec = 0.5
         self._midi_port_scan_last_timestamp = None
 
         # Virtual MIDI ports (macOS)
