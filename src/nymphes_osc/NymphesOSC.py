@@ -837,14 +837,13 @@ class NymphesOSC:
 
         except Exception as e:
             # Send status update and log it
-            status = f'Failed to load file into current preset: {filepath}'
+            status = f'Failed to load file: {filepath}'
             self._send_error_message_to_osc_clients(status, str(e))
             self.logger.warning(f'{status}: {e}')
 
     def _on_osc_message_save_to_preset(self, sender_ip, address, *args):
         """
-        An OSC message has just been received to load the current preset settings
-        into a Nymphes preset slot
+        An OSC message has just been received to save to a Nymphes preset slot
         :param sender_ip: This is the automatically-detected IP address of the sender
         :param address: (str) The OSC address of the message
         :param *args: The OSC message's arguments
@@ -871,7 +870,7 @@ class NymphesOSC:
 
         except Exception as e:
             # Send status update and log it
-            status = f'Failed to load current preset into Nymphes preset slot'
+            status = f'Failed to save to Nymphes preset slot'
             self._send_error_message_to_osc_clients(status, str(e))
             self.logger.warning(f'{status}: {e}')
 
@@ -935,7 +934,7 @@ class NymphesOSC:
 
         except Exception as e:
             # Send status update and log it
-            status = f'Failed to save current preset to file'
+            status = f'Failed to save to file'
             self._send_error_message_to_osc_clients(status, str(e))
             self.logger.warning(f'{status}: {e}')
 
