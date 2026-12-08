@@ -1,3 +1,6 @@
+- Fixed bug where /unsaved_changes could be sent while receiving parameters from a newly-recalled preset
+
+
 ## v1.0.3
 
 - Added /heartbeat message, which is sent to all registered OSC clients every 0.5 seconds to let them know that the nymphes-osc server is still up

@@ -1719,7 +1719,7 @@ class NymphesMIDI:
                                     # If this was the first new value since loading
                                     # or saving a preset, then send an unsaved changes
                                     # notification
-                                    if not self._unsaved_changes:
+                                    if not self._waiting_for_preset_data_from_nymphes and not self._unsaved_changes:
                                         self._unsaved_changes = True
                                         self.add_notification(PresetEvents.unsaved_changes.value)
 
@@ -1761,7 +1761,7 @@ class NymphesMIDI:
                                             # If this was the first new value since loading
                                             # or saving a preset, then send an unsaved changes
                                             # notification
-                                            if not self._unsaved_changes:
+                                            if not self._waiting_for_preset_data_from_nymphes and not self._unsaved_changes:
                                                 self._unsaved_changes = True
                                                 self.add_notification(PresetEvents.unsaved_changes.value)
 
@@ -2547,6 +2547,7 @@ class NymphesMIDI:
         self.logger.debug('No longer ignoring incoming MIDI CC messages from Nymphes')
 
     def _start_waiting_for_preset_data(self):
+        self._unsaved_changes = False
         # Set the flag to True
         self._waiting_for_preset_data_from_nymphes = True
 
