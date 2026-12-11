@@ -1,4 +1,8 @@
 - Fixed bug where /unsaved_changes could be sent while receiving parameters from a newly-recalled preset
+- Removed arguments for enabling/disabling autoconnect to first detected Nymphes
+  - Now we automatically connect to the first detected Nymphes
+  - If we are already connected to a Nymphes and another one is detected, we do not connect to it.
+- Fixed bug where NymphesOSC didn't support poly_aftertouch message from NymphesMIDI
 
 
 ## v1.0.3

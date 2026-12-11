@@ -93,7 +93,6 @@ class NymphesOSC:
             osc_log_level=logging.INFO,
             midi_log_level=logging.INFO,
             presets_directory_path=None,
-            should_connect_first_detected_nymphes=True,
             disable_midi_ports=False
     ):
         def log_level_to_string(log_level):
@@ -122,7 +121,6 @@ class NymphesOSC:
         self.logger.info(f'nymphes_osc_log_level: {log_level_to_string(osc_log_level)}')
         self.logger.info(f'nymphes_midi_log_level: {log_level_to_string(midi_log_level)}')
         self.logger.info(f'presets_directory_path: {presets_directory_path}')
-        self.logger.info(f'should_connect_first_detected_nymphes: {should_connect_first_detected_nymphes}')
         self.logger.info(f'disable_midi_ports: {disable_midi_ports}')
 
         # Create NymphesMidi object
@@ -130,7 +128,6 @@ class NymphesOSC:
             notification_callback_function=self._on_nymphes_notification,
             log_level=midi_log_level,
             presets_directory_path=presets_directory_path,
-            should_connect_first_detected_nymphes=should_connect_first_detected_nymphes,
             enable_midi_ports=not disable_midi_ports,
             nymphes_midi_channel=nymphes_midi_channel
         )
@@ -1687,6 +1684,9 @@ class NymphesOSC:
 
             # Log it
             self.logger.debug(f'{name} {value}')
+
+        elif name == 'poly_aftertouch':
+            self._send_osc_to_all_clients('/poly_aftertouch', *value)
 
         elif name == 'float_param':
             #

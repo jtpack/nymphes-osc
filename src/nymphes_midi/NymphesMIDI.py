@@ -26,15 +26,9 @@ class NymphesMIDI:
             notification_callback_function,
             log_level=logging.WARNING,
             presets_directory_path=None,
-            should_connect_first_detected_nymphes=True,
             enable_midi_ports=True,
             nymphes_midi_channel=1
     ):
-        # If this is True then connect to the first detected Nymphes, when it
-        # is detected
-        self.should_connect_first_detected_nymphes = should_connect_first_detected_nymphes
-        self.waiting_to_connect_first_detected_nymphes = self.should_connect_first_detected_nymphes
-
         # Callback function for us to call with notifications.
         self._notification_callback_function = notification_callback_function
 
@@ -522,6 +516,14 @@ class NymphesMIDI:
             # Store the current time
             self._midi_port_scan_last_timestamp = time.time()
 
+            # Connect to Nymphes, if one was detected
+            #
+            if not self.nymphes_connected and \
+                    len(self._detected_nymphes_midi_inputs) > 0 and \
+                    len(self._detected_nymphes_midi_outputs) > 0:
+                
+                self.connect_first_detected_nymphes()
+
         # Send the current preset to Nymphes and Connected MIDI output ports
         # if the snapshot flag is set
         #
@@ -639,18 +641,6 @@ class NymphesMIDI:
                 if curr_time > msg.time:
                     self._midi_feedback_suppression_messages_list.remove(msg)
 
-        if self.waiting_to_connect_first_detected_nymphes:
-            if len(self._detected_nymphes_midi_inputs) > 0 and len(self._detected_nymphes_midi_outputs) > 0:
-                input_port_name = self._detected_nymphes_midi_inputs[0]
-                output_port_name = self._detected_nymphes_midi_outputs[0]
-                if input_port_name is not None and output_port_name is not None:
-                    self.logger.info("About to connect to first detected Nymphes...")
-                    self.connect_nymphes(
-                        input_port_name=input_port_name,
-                        output_port_name=output_port_name
-                    )
-                    self.waiting_to_connect_first_detected_nymphes = False
-
     def connect_nymphes(self, input_port_name, output_port_name):
         """
         Connect the specified MIDI input and output ports
@@ -714,14 +704,25 @@ class NymphesMIDI:
             self._on_nymphes_connected()
 
         else:
+            if self._nymphes_midi_input_port_object is not None:
+                self._nymphes_midi_input_port_object.close()
+                self._nymphes_midi_input_port_object = None
+            if self._nymphes_midi_output_port_object is not None:
+                self._nymphes_midi_output_port_object.close()
+                self._nymphes_midi_output_port_object = None
+                self._nymphes_midi_message_send_queue = None
             if was_connected:
                 self._on_nymphes_disconnected()
 
     def connect_first_detected_nymphes(self):
         """
-        Connect to the first detected Nymphes, if there is one
+        Connect to the first detected Nymphes, if there is one.
+        If already connected to Nymphes, then do nothing.
         :return:
         """
+        if self.nymphes_connected:
+            return
+        
         if len(self._detected_nymphes_midi_inputs) > 0 and len(self._detected_nymphes_midi_outputs) > 0:
             input_port_name = self._detected_nymphes_midi_inputs[0]
             output_port_name = self._detected_nymphes_midi_outputs[0]
@@ -759,9 +760,6 @@ class NymphesMIDI:
         self.add_notification(
             MidiConnectionEvents.nymphes_disconnected.value
         )
-
-        if self.should_connect_first_detected_nymphes:
-            self.waiting_to_connect_first_detected_nymphes = True
 
     def connect_midi_input(self, port_name):
         """
@@ -2252,9 +2250,6 @@ class NymphesMIDI:
         self.add_notification(
             MidiConnectionEvents.nymphes_disconnected.value
         )
-
-        if self.should_connect_first_detected_nymphes:
-            self.waiting_to_connect_first_detected_nymphes = True
 
     def _on_nymphes_input_detected(self, port_name):
         # A Nymphes MIDI input port has been detected.
