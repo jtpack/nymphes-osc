@@ -267,6 +267,12 @@ class NymphesMIDI:
         # preset was loaded or saved.
         self._unsaved_changes = False
 
+        # The notification that describes the current preset, so newly
+        # registered clients can be told what is loaded. A tuple of
+        # (name, value) using loaded_preset, loaded_file or
+        # loaded_init_file, or None if it is not known.
+        self._curr_preset_event = None
+
         # Flag indicating that a value in the current preset object has
         # been changed and we need to send the entire preset via SYSEX
         # to Nymphes and connected MIDI output ports.
@@ -415,6 +421,24 @@ class NymphesMIDI:
     def midi_feedback_suppression_enabled(self):
         return self._midi_feedback_suppression_enabled
 
+    @property
+    def curr_preset_event(self):
+        """
+        Returns the notification that describes the current preset, for
+        telling newly registered clients what is loaded.
+        :return: A tuple (name, value) where name is 'loaded_preset' (value is
+        (preset_type, bank_name, preset_number)), 'loaded_file' (value is the file path)
+        or 'loaded_init_file' (value is the init file path). None if not known.
+        """
+        return self._curr_preset_event
+
+    @property
+    def unsaved_changes(self):
+        """
+        Returns True if settings have changed since the current preset was loaded or saved.
+        """
+        return self._unsaved_changes
+
     def add_notification(self, name, value=None):
         """
         Add a notification to the queue.
@@ -423,6 +447,18 @@ class NymphesMIDI:
         :param value: The value associated with the notification
         :return:
         """
+        # Remember what the current preset is. Saving makes the saved
+        # slot or file the current preset, as if it had been loaded.
+        if name in (PresetEvents.loaded_preset.value, PresetEvents.saved_to_preset.value):
+            self._curr_preset_event = (PresetEvents.loaded_preset.value, value)
+        elif name in (PresetEvents.loaded_file.value, PresetEvents.saved_to_file.value):
+            self._curr_preset_event = (PresetEvents.loaded_file.value, value)
+        elif name == PresetEvents.loaded_init_file.value:
+            self._curr_preset_event = (PresetEvents.loaded_init_file.value, value)
+        elif name == PresetEvents.loaded_preset_dump_from_midi_input_port.value:
+            # Settings came from another device; they are not a known slot or file.
+            self._curr_preset_event = None
+
         self._notification_queue.put({'name': name, 'value': value})
 
     def add_curr_preset_param_notification(self, param_name):
@@ -2245,6 +2281,9 @@ class NymphesMIDI:
         #
         self._curr_preset_dict_key = None
         self._nymphes_memory_slots_dict = {}
+
+        # We no longer know what the Nymphes has loaded
+        self._curr_preset_event = None
 
         # Notify client
         self.add_notification(

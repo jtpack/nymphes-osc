@@ -169,6 +169,8 @@ but cannot reply to them as it doesn't know which port they are listening on.
 
 If a registered client becomes unreachable, it is automatically unregistered.
 
+When a client registers while a Nymphes is connected, the server tells it which preset is loaded by sending the message it would have received when that preset was loaded: `/loaded_preset`, `/loaded_file` or `/loaded_init_file` (saving to a slot or file counts as loading it). The init file is loaded whenever the Nymphes connects, so a preset is always known unless settings have since arrived as a preset dump from a MIDI input port; then no preset message is sent. If there are unsaved changes, `/unsaved_changes` follows.
+
 #### /register_client
 - Description: Register an OSC client specifying the port. The sender's IP address will be detected and used as the client's IP address.
 - Arguments:
@@ -1307,7 +1309,7 @@ The OSC messages themselves are not relayed to other connected OSC clients.
       - Possible Values: 1, 2, 3, 4, 5, 6, 7
 
 #### /unsaved_changes
-- Description: There are unsaved changes since the current preset was loaded or saved.
+- Description: There are unsaved changes since the current preset was loaded or saved. Sent once, on the first change after a load or save, and also to a newly registered client if there are unsaved changes at that time.
 - Arguments: None
 
 ## MIDI Port Events

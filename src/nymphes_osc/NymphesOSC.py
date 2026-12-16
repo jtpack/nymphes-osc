@@ -463,6 +463,24 @@ class NymphesOSC:
             msg = OscMessageBuilder(address='/nymphes_disconnected')
             msg = msg.build()
             client.send(msg)
+
+        # Tell the client which preset is loaded, using the same message
+        # it would have received when the preset was loaded, followed by
+        # /unsaved_changes if settings have changed since then
+        if self._nymphes_midi.nymphes_connected:
+            curr_preset_event = self._nymphes_midi.curr_preset_event
+            if curr_preset_event is not None:
+                name, value = curr_preset_event
+                msg = OscMessageBuilder(address=f'/{name}')
+                for arg in (value if isinstance(value, tuple) else (value,)):
+                    msg.add_arg(arg)
+                msg = msg.build()
+                client.send(msg)
+
+            if self._nymphes_midi.unsaved_changes:
+                msg = OscMessageBuilder(address='/unsaved_changes')
+                msg = msg.build()
+                client.send(msg)
             
         # Send notifications for detected MIDI input ports
         for port_name in self._nymphes_midi.detected_midi_inputs:
