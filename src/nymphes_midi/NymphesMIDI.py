@@ -14,6 +14,7 @@ from rtmidi import InvalidPortError
 from nymphes_midi.NymphesPreset import NymphesPreset
 from nymphes_midi.PresetEvents import PresetEvents
 from nymphes_midi.MidiConnectionEvents import MidiConnectionEvents
+from nymphes_midi import FactoryPresets
 from nymphes_osc.file_locations import get_data_files_directory_path
 
 
@@ -285,7 +286,17 @@ class NymphesMIDI:
         # file's path as a str and the value is (mtime, signature).
         self._preset_file_signatures = {}
 
-        # Guards _slot_file_paths and _preset_file_signatures, which are
+        # Which factory preset (from the reference copies in
+        # FactoryPresets) each preset slot matches. The key is a preset
+        # slot tuple and the value is the factory preset's name. Slots
+        # that match no factory preset have no entry.
+        self._slot_factory_preset_names = {}
+
+        # The names of the factory presets, by signature
+        self._factory_preset_names_by_signature = FactoryPresets.names_by_signature()
+
+        # Guards _slot_file_paths, _slot_factory_preset_names and
+        # _preset_file_signatures, which are
         # updated from the MIDI thread and when OSC clients register.
         self._slot_file_lock = threading.Lock()
 
@@ -457,6 +468,17 @@ class NymphesMIDI:
         with self._slot_file_lock:
             return dict(self._slot_file_paths)
 
+    @property
+    def slot_factory_preset_names(self):
+        """
+        Returns which factory preset each preset slot matches.
+        :return: A dict with (preset_type, bank_name, preset_number) keys
+        and factory preset name str values. Slots that match no factory
+        preset are left out.
+        """
+        with self._slot_file_lock:
+            return dict(self._slot_factory_preset_names)
+
     @staticmethod
     def _preset_signature(preset_object):
         """
@@ -464,14 +486,7 @@ class NymphesMIDI:
         compare them (see NymphesPreset.float_equals).
         :return: A tuple
         """
-        scale = pow(10, NymphesPreset.float_precision_num_decimals)
-        values = []
-        for param_name in NymphesPreset.all_param_names():
-            if NymphesPreset.type_for_param_name(param_name) == float:
-                values.append(int(round(preset_object.get_float(param_name) * scale)))
-            else:
-                values.append(preset_object.get_int(param_name))
-        return tuple(values)
+        return FactoryPresets.signature(preset_object.get_value)
 
     def _refresh_preset_file_signatures(self):
         """
@@ -506,12 +521,15 @@ class NymphesMIDI:
 
     def update_slot_file_paths(self, preset_keys=None):
         """
-        Work out which preset file each preset slot matches, and notify
-        clients of any slot whose match has changed with a
-        preset_matches_file notification: (preset_type, bank_name,
-        preset_number, filepath), where filepath is '' if the slot no
-        longer matches a file. When several files match, the
-        alphabetically first file name is used.
+        Work out which preset file and which factory preset each preset
+        slot matches, and notify clients of any slot whose match has
+        changed with a preset_matches_file notification: (preset_type,
+        bank_name, preset_number, filepath), where filepath is '' if the
+        slot no longer matches a file, or a preset_matches_factory_preset
+        notification: (preset_type, bank_name, preset_number, name),
+        where name is '' if the slot no longer matches a factory preset.
+        When several files match, the alphabetically first file name is
+        used.
         :param preset_keys: The slots to check, or None for all slots
         we have received.
         """
@@ -526,8 +544,10 @@ class NymphesMIDI:
             slots = self._nymphes_memory_slots_dict.copy()
             for key in (list(slots) if preset_keys is None else preset_keys):
                 preset_object = slots.get(key)
-                path = files_by_signature.get(self._preset_signature(preset_object), '') \
-                    if preset_object is not None else ''
+                preset_signature = self._preset_signature(preset_object) \
+                    if preset_object is not None else None
+                path = files_by_signature.get(preset_signature, '')
+                factory_preset_name = self._factory_preset_names_by_signature.get(preset_signature, '')
 
                 if self._slot_file_paths.get(key, '') != path:
                     if path:
@@ -537,14 +557,26 @@ class NymphesMIDI:
 
                     self.add_notification(PresetEvents.preset_matches_file.value, (*key, path))
 
+                if self._slot_factory_preset_names.get(key, '') != factory_preset_name:
+                    if factory_preset_name:
+                        self._slot_factory_preset_names[key] = factory_preset_name
+                    else:
+                        self._slot_factory_preset_names.pop(key, None)
+
+                    self.add_notification(
+                        PresetEvents.preset_matches_factory_preset.value,
+                        (*key, factory_preset_name)
+                    )
+
     def _clear_slot_file_paths(self):
         """
-        Forget which files the preset slots match, without notifying
-        clients (they clear their own on /requested_preset_dump and
-        /nymphes_disconnected).
+        Forget which files and factory presets the preset slots match,
+        without notifying clients (they clear their own on
+        /requested_preset_dump and /nymphes_disconnected).
         """
         with self._slot_file_lock:
             self._slot_file_paths = {}
+            self._slot_factory_preset_names = {}
 
     @property
     def curr_preset_event(self):

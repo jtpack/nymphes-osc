@@ -490,6 +490,16 @@ class NymphesOSC:
                 msg = msg.build()
                 client.send(msg)
 
+            # and which factory preset each slot matches
+            for (preset_type, bank_name, preset_number), name in self._nymphes_midi.slot_factory_preset_names.items():
+                msg = OscMessageBuilder(address='/preset_matches_factory_preset')
+                msg.add_arg(preset_type)
+                msg.add_arg(bank_name)
+                msg.add_arg(preset_number)
+                msg.add_arg(name)
+                msg = msg.build()
+                client.send(msg)
+
             curr_preset_event = self._nymphes_midi.curr_preset_event
             if curr_preset_event is not None:
                 name, value = curr_preset_event

@@ -169,7 +169,7 @@ but cannot reply to them as it doesn't know which port they are listening on.
 
 If a registered client becomes unreachable, it is automatically unregistered.
 
-When a client registers while a Nymphes is connected, the server tells it which preset is loaded by sending the message it would have received when that preset was loaded: `/loaded_preset`, `/loaded_file` or `/loaded_init_file` (saving to a slot or file counts as loading it). The init file is loaded whenever the Nymphes connects, so a preset is always known unless settings have since arrived as a preset dump from a MIDI input port; then no preset message is sent. If there are unsaved changes, `/unsaved_changes` follows. Before these, the client gets `/received_preset_dump_from_nymphes` for each preset slot Nymphes has sent a dump for, so it can tell which slots are empty (Nymphes sends no dump for an empty slot), followed by `/preset_matches_file` for each slot that matches a preset file.
+When a client registers while a Nymphes is connected, the server tells it which preset is loaded by sending the message it would have received when that preset was loaded: `/loaded_preset`, `/loaded_file` or `/loaded_init_file` (saving to a slot or file counts as loading it). The init file is loaded whenever the Nymphes connects, so a preset is always known unless settings have since arrived as a preset dump from a MIDI input port; then no preset message is sent. If there are unsaved changes, `/unsaved_changes` follows. Before these, the client gets `/received_preset_dump_from_nymphes` for each preset slot Nymphes has sent a dump for, so it can tell which slots are empty (Nymphes sends no dump for an empty slot), followed by `/preset_matches_file` for each slot that matches a preset file and `/preset_matches_factory_preset` for each slot that matches a factory preset.
 
 #### /register_client
 - Description: Register an OSC client specifying the port. The sender's IP address will be detected and used as the client's IP address.
@@ -1288,6 +1288,25 @@ The OSC messages themselves are not relayed to other connected OSC clients.
   - 3
     - Type: String
     - Description: Path of the matching preset file, or an empty string if the slot no longer matches a file
+
+#### /preset_matches_factory_preset
+- Description: Which of the Nymphes factory presets a preset slot (user or factory) matches, meaning all of its parameters are equal (floats compared to one decimal place), named as in the Nymphes user manual. Matches use reference copies of the original factory presets kept in `nymphes_midi/FactoryPresets.py`, so a factory slot that has been overwritten is not named after the original. Sent at the same times as `/preset_matches_file`. When several factory presets are equal, the first in bank order is used. To capture the reference copies again, connect a Nymphes whose factory slots hold the original presets, close anything else using its MIDI ports, and run `python -m nymphes_midi.capture_factory_presets`, which rewrites `FactoryPresets.py`.
+- Arguments:
+  - 0
+    - Type: String
+    - Description: Type of preset
+      - 'user' or 'factory'
+  - 1
+    - Type: String
+    - Description: Bank
+      - Possible Values: 'A', 'B', 'C', 'D', 'E', 'F', 'G'
+  - 2
+    - Type: Int
+    - Description: Preset Number
+      - Possible Values: 1, 2, 3, 4, 5, 6, 7
+  - 3
+    - Type: String
+    - Description: Name of the matching factory preset, such as 'LONG PAD 1', or an empty string if the slot no longer matches a factory preset
 
 #### /loaded_preset_dump_from_midi_input_port
 - Description: A preset has been received via SYSEX from a MIDI Input Port.
