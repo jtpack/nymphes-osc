@@ -1,3 +1,4 @@
+- Added /preset_matches_file, which tells clients which preset file in the presets directory each preset slot matches (all parameters equal), so slots can be shown with a file's name. Slots saved to or loaded from a file now also update the stored copy of that slot.
 - When an OSC client registers while a Nymphes is connected, it is now told which preset is loaded, using the same message it would have received when the preset was loaded (/loaded_preset, /loaded_file or /loaded_init_file), followed by /unsaved_changes if there are unsaved changes
 - When an OSC client registers while a Nymphes is connected, it now gets /received_preset_dump_from_nymphes for each preset slot Nymphes has sent a dump for, so clients that register later can tell which slots are empty
 - Fixed bug where /unsaved_changes could be sent while receiving parameters from a newly-recalled preset

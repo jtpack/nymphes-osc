@@ -169,7 +169,7 @@ but cannot reply to them as it doesn't know which port they are listening on.
 
 If a registered client becomes unreachable, it is automatically unregistered.
 
-When a client registers while a Nymphes is connected, the server tells it which preset is loaded by sending the message it would have received when that preset was loaded: `/loaded_preset`, `/loaded_file` or `/loaded_init_file` (saving to a slot or file counts as loading it). The init file is loaded whenever the Nymphes connects, so a preset is always known unless settings have since arrived as a preset dump from a MIDI input port; then no preset message is sent. If there are unsaved changes, `/unsaved_changes` follows. Before these, the client gets `/received_preset_dump_from_nymphes` for each preset slot Nymphes has sent a dump for, so it can tell which slots are empty (Nymphes sends no dump for an empty slot).
+When a client registers while a Nymphes is connected, the server tells it which preset is loaded by sending the message it would have received when that preset was loaded: `/loaded_preset`, `/loaded_file` or `/loaded_init_file` (saving to a slot or file counts as loading it). The init file is loaded whenever the Nymphes connects, so a preset is always known unless settings have since arrived as a preset dump from a MIDI input port; then no preset message is sent. If there are unsaved changes, `/unsaved_changes` follows. Before these, the client gets `/received_preset_dump_from_nymphes` for each preset slot Nymphes has sent a dump for, so it can tell which slots are empty (Nymphes sends no dump for an empty slot), followed by `/preset_matches_file` for each slot that matches a preset file.
 
 #### /register_client
 - Description: Register an OSC client specifying the port. The sender's IP address will be detected and used as the client's IP address.
@@ -1269,6 +1269,25 @@ The OSC messages themselves are not relayed to other connected OSC clients.
     - Type: Int
     - Description: Preset Number
       - Possible Values: 1, 2, 3, 4, 5, 6, 7
+
+#### /preset_matches_file
+- Description: Which preset file in the presets directory a preset slot matches, meaning all of its parameters are equal (floats compared to one decimal place). Sent when a slot's match changes: when its preset dump is received, when it is saved to or loaded from a file, and when a preset file is saved. When several files match, the alphabetically first file name is used. Slots are matched again after `/requested_preset_dump`, and clients should then forget earlier matches.
+- Arguments:
+  - 0
+    - Type: String
+    - Description: Type of preset
+      - 'user' or 'factory'
+  - 1
+    - Type: String
+    - Description: Bank
+      - Possible Values: 'A', 'B', 'C', 'D', 'E', 'F', 'G'
+  - 2
+    - Type: Int
+    - Description: Preset Number
+      - Possible Values: 1, 2, 3, 4, 5, 6, 7
+  - 3
+    - Type: String
+    - Description: Path of the matching preset file, or an empty string if the slot no longer matches a file
 
 #### /loaded_preset_dump_from_midi_input_port
 - Description: A preset has been received via SYSEX from a MIDI Input Port.

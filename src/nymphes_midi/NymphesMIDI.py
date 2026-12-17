@@ -1,6 +1,7 @@
 import time
 from queue import SimpleQueue, Empty
 import copy
+import threading
 from pathlib import Path
 import logging
 from logging.handlers import RotatingFileHandler
@@ -273,6 +274,21 @@ class NymphesMIDI:
         # loaded_init_file, or None if it is not known.
         self._curr_preset_event = None
 
+        # Which preset file in the presets directory each preset slot
+        # matches (all parameters equal). The key is a preset slot tuple,
+        # as in _nymphes_memory_slots_dict, and the value is the file's
+        # path as a str. Slots that match no file have no entry.
+        self._slot_file_paths = {}
+
+        # Parameter values of the preset files in the presets directory,
+        # so files are only read again when they change. The key is the
+        # file's path as a str and the value is (mtime, signature).
+        self._preset_file_signatures = {}
+
+        # Guards _slot_file_paths and _preset_file_signatures, which are
+        # updated from the MIDI thread and when OSC clients register.
+        self._slot_file_lock = threading.Lock()
+
         # Flag indicating that a value in the current preset object has
         # been changed and we need to send the entire preset via SYSEX
         # to Nymphes and connected MIDI output ports.
@@ -430,6 +446,105 @@ class NymphesMIDI:
         """
         # copy() is a single step, so this is safe while dumps are still arriving
         return list(self._nymphes_memory_slots_dict.copy())
+
+    @property
+    def slot_file_paths(self):
+        """
+        Returns which preset file each preset slot matches.
+        :return: A dict with (preset_type, bank_name, preset_number) keys
+        and file path str values. Slots that match no file are left out.
+        """
+        with self._slot_file_lock:
+            return dict(self._slot_file_paths)
+
+    @staticmethod
+    def _preset_signature(preset_object):
+        """
+        All of a preset's parameter values, at the precision used to
+        compare them (see NymphesPreset.float_equals).
+        :return: A tuple
+        """
+        scale = pow(10, NymphesPreset.float_precision_num_decimals)
+        values = []
+        for param_name in NymphesPreset.all_param_names():
+            if NymphesPreset.type_for_param_name(param_name) == float:
+                values.append(int(round(preset_object.get_float(param_name) * scale)))
+            else:
+                values.append(preset_object.get_int(param_name))
+        return tuple(values)
+
+    def _refresh_preset_file_signatures(self):
+        """
+        Read the preset files in the presets directory that are new or
+        have changed since they were last read. Call with
+        _slot_file_lock held.
+        """
+        try:
+            paths = [p for p in self.presets_directory_path.glob('*.txt') if p.is_file()]
+        except Exception as e:
+            self.logger.warning(f'Failed to list preset files in {self.presets_directory_path} ({e})')
+            paths = []
+
+        signatures = {}
+        for path in paths:
+            try:
+                mtime = path.stat().st_mtime
+            except OSError:
+                continue
+
+            cached = self._preset_file_signatures.get(str(path))
+            if cached is not None and cached[0] == mtime:
+                signatures[str(path)] = cached
+                continue
+
+            try:
+                signatures[str(path)] = (mtime, self._preset_signature(NymphesPreset(filepath=path)))
+            except Exception as e:
+                self.logger.warning(f'Failed to read preset file {path} ({e})')
+
+        self._preset_file_signatures = signatures
+
+    def update_slot_file_paths(self, preset_keys=None):
+        """
+        Work out which preset file each preset slot matches, and notify
+        clients of any slot whose match has changed with a
+        preset_matches_file notification: (preset_type, bank_name,
+        preset_number, filepath), where filepath is '' if the slot no
+        longer matches a file. When several files match, the
+        alphabetically first file name is used.
+        :param preset_keys: The slots to check, or None for all slots
+        we have received.
+        """
+        with self._slot_file_lock:
+            self._refresh_preset_file_signatures()
+
+            # The first matching file, alphabetically, for each signature
+            files_by_signature = {}
+            for path in sorted(self._preset_file_signatures, key=lambda p: Path(p).name.lower()):
+                files_by_signature.setdefault(self._preset_file_signatures[path][1], path)
+
+            slots = self._nymphes_memory_slots_dict.copy()
+            for key in (list(slots) if preset_keys is None else preset_keys):
+                preset_object = slots.get(key)
+                path = files_by_signature.get(self._preset_signature(preset_object), '') \
+                    if preset_object is not None else ''
+
+                if self._slot_file_paths.get(key, '') != path:
+                    if path:
+                        self._slot_file_paths[key] = path
+                    else:
+                        self._slot_file_paths.pop(key, None)
+
+                    self.add_notification(PresetEvents.preset_matches_file.value, (*key, path))
+
+    def _clear_slot_file_paths(self):
+        """
+        Forget which files the preset slots match, without notifying
+        clients (they clear their own on /requested_preset_dump and
+        /nymphes_disconnected).
+        """
+        with self._slot_file_lock:
+            self._slot_file_paths = {}
 
     @property
     def curr_preset_event(self):
@@ -1061,12 +1176,20 @@ class NymphesMIDI:
             # Reset the unsaved changes flag
             self._unsaved_changes = False
 
+            # The slot now holds the current settings
+            self._nymphes_memory_slots_dict[(preset_type, bank_name, preset_number)] = \
+                copy.deepcopy(self._curr_preset_object)
+
         # Notify Client that we've just loaded the current settings into
         # one of Nymphes' preset slots
         self.add_notification(
             PresetEvents.saved_to_preset.value,
             (preset_type, bank_name, preset_number)
         )
+
+        # See whether the slot now matches a preset file
+        if self.nymphes_connected:
+            self.update_slot_file_paths([(preset_type, bank_name, preset_number)])
 
     def _send_preset_object_to_nymphes_preset_slot(self, preset_object, preset_type, bank_name, preset_number):
         """
@@ -1127,11 +1250,17 @@ class NymphesMIDI:
             # Add it to the message send queue
             self._send_to_nymphes(msg)
 
+            # The slot now holds the file's settings
+            self._nymphes_memory_slots_dict[(preset_type, bank_name, preset_number)] = preset_object
+
             # Notify Client
             self.add_notification(
                 PresetEvents.loaded_file_to_preset.value,
                 (str(filepath), preset_type, bank_name, preset_number)
             )
+
+            # See whether the slot now matches a preset file
+            self.update_slot_file_paths([(preset_type, bank_name, preset_number)])
 
     def load_file(self, filepath):
         """
@@ -1313,6 +1442,10 @@ class NymphesMIDI:
             str(filepath)
         )
 
+        # A new or changed file may change which slots match a file
+        if self.nymphes_connected:
+            self.update_slot_file_paths()
+
     def save_preset_to_file(self, filepath, preset_type, bank_name, preset_number):
         """
         Save the contents of a preset slot to a file.
@@ -1341,6 +1474,10 @@ class NymphesMIDI:
             (str(filepath), preset_type, bank_name, preset_number)
         )
 
+        # A new or changed file may change which slots match a file
+        if self.nymphes_connected:
+            self.update_slot_file_paths()
+
     def request_preset_dump(self):
         """
         Send a full dump request message to Nymphes via SYSEX.
@@ -1358,6 +1495,9 @@ class NymphesMIDI:
 
             # Send it to Nymphes
             self._send_to_nymphes(msg)
+
+            # The slots will be received again, so forget their file matches
+            self._clear_slot_file_paths()
 
             # Send a notification
             self.add_notification(PresetEvents.requested_preset_dump.value)
@@ -1679,6 +1819,9 @@ class NymphesMIDI:
                         PresetEvents.received_preset_dump_from_nymphes.value,
                         preset_key
                     )
+
+                    # See whether it matches a preset file
+                    self.update_slot_file_paths([preset_key])
 
             except Exception as e:
                 self.logger.warning(f'Failed to handle SYSEX message from Nymphes ({e})')
@@ -2294,6 +2437,7 @@ class NymphesMIDI:
 
         # We no longer know what the Nymphes has loaded
         self._curr_preset_event = None
+        self._clear_slot_file_paths()
 
         # Notify client
         self.add_notification(
