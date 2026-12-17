@@ -1,3 +1,5 @@
+- When an OSC client registers while a Nymphes is connected, it is now told which preset is loaded, using the same message it would have received when the preset was loaded (/loaded_preset, /loaded_file or /loaded_init_file), followed by /unsaved_changes if there are unsaved changes
+- When an OSC client registers while a Nymphes is connected, it now gets /received_preset_dump_from_nymphes for each preset slot Nymphes has sent a dump for, so clients that register later can tell which slots are empty
 - Fixed bug where /unsaved_changes could be sent while receiving parameters from a newly-recalled preset
 - Removed arguments for enabling/disabling autoconnect to first detected Nymphes
   - Now we automatically connect to the first detected Nymphes
