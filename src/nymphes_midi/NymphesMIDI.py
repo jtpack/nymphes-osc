@@ -422,6 +422,16 @@ class NymphesMIDI:
         return self._midi_feedback_suppression_enabled
 
     @property
+    def received_preset_slots(self):
+        """
+        Returns the slots Nymphes has sent a preset dump for, as a list of
+        (preset_type, bank_name, preset_number) tuples. Nymphes sends no dump
+        for an empty slot.
+        """
+        # copy() is a single step, so this is safe while dumps are still arriving
+        return list(self._nymphes_memory_slots_dict.copy())
+
+    @property
     def curr_preset_event(self):
         """
         Returns the notification that describes the current preset, for

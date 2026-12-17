@@ -468,6 +468,16 @@ class NymphesOSC:
         # it would have received when the preset was loaded, followed by
         # /unsaved_changes if settings have changed since then
         if self._nymphes_midi.nymphes_connected:
+            # Tell the client which preset slots Nymphes has sent dumps for,
+            # as if it had been registered when they arrived
+            for preset_type, bank_name, preset_number in self._nymphes_midi.received_preset_slots:
+                msg = OscMessageBuilder(address='/received_preset_dump_from_nymphes')
+                msg.add_arg(preset_type)
+                msg.add_arg(bank_name)
+                msg.add_arg(preset_number)
+                msg = msg.build()
+                client.send(msg)
+
             curr_preset_event = self._nymphes_midi.curr_preset_event
             if curr_preset_event is not None:
                 name, value = curr_preset_event
