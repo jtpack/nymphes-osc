@@ -553,10 +553,17 @@ class NymphesOSC:
             msg = msg.build()
             client.send(msg)
 
-        # If Nymphes is connected, then send the client all current
-        # preset parameters.
+        # If the current parameters are not known, then tell the client,
+        # so it can request what it wants. Otherwise, if Nymphes is
+        # connected, send the client all current preset parameters.
         #
-        if self._nymphes_midi.nymphes_connected:
+        if not self._nymphes_midi.parameters_known:
+            self._nymphes_midi.notify_params_when_known()
+            msg = OscMessageBuilder(address='/parameters_unknown')
+            msg = msg.build()
+            client.send(msg)
+
+        elif self._nymphes_midi.nymphes_connected:
             self._nymphes_midi.send_current_preset_notifications()
 
     def unregister_osc_client(self, ip_address_string, port):

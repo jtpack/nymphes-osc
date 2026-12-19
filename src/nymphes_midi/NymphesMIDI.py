@@ -97,16 +97,36 @@ class NymphesMIDI:
             except Exception as e:
                 self.logger.warning(f'Failed to create init preset file at {self.init_preset_filepath} ({e})')
 
-        # Create the preset object used to track all current Nymphes parameter values
-        try:
-            self._curr_preset_object = NymphesPreset(filepath=self.init_preset_filepath)
-            self.logger.info(f'Loaded init preset at {self.init_preset_filepath}')
+        # Create the preset object used to track all current Nymphes parameter values.
+        # Its values are only placeholders until they are known (see
+        # _unknown_params below).
+        self._curr_preset_object = NymphesPreset()
 
-        except Exception as e:
-            self.logger.warning(f'Failed to load init preset at {self.init_preset_filepath} ({e})')
+        # We have no way of asking Nymphes for its current parameter
+        # values, so at first we don't know any of them. A parameter
+        # becomes known when a client sets it or Nymphes sends it, and all
+        # of them become known when a preset is loaded.
+        # This contains the names of the parameters that are not known.
+        self._unknown_params = set(NymphesPreset.all_param_names())
 
-            # Create preset without loading init.txt
-            self._curr_preset_object = NymphesPreset()
+        # While there are unknown parameters we can't send an entire
+        # preset to Nymphes, as that would overwrite them. Changes that
+        # would normally be sent that way are held here for a short time,
+        # and then sent as MIDI CC, unless all parameters become known first.
+        # Parameters with no MIDI CC (ie: chord settings) stay here until then.
+        # The names of the parameters are the keys (so they stay in order).
+        self._held_params = {}
+        self._held_params_timestamp = None
+        self._held_params_wait_time_sec = 0.1
+
+        # Whether to send Nymphes the entire preset, or clients all
+        # parameters, when the last unknown parameter becomes known
+        self._send_preset_when_known = False
+        self._notify_params_when_known = False
+
+        # Guards the variables above, as clients set parameters from
+        # the OSC server's thread
+        self._unknown_params_lock = threading.RLock()
 
         # The MIDI channel to use when communicating with Nymphes.
         # This is non-zero-referenced, so 1 is channel 1.
@@ -191,8 +211,9 @@ class NymphesMIDI:
         self._midi_feedback_suppression_messages_list = []
 
         # Upon connecting to Nymphes, wait a short time and then send it
-        # the current settings. These are the init preset's until
-        # something changes them.
+        # the current settings, if they are known (ie: it was disconnected
+        # and has been connected again). If they aren't, then nothing is
+        # sent until a client asks for something.
         # We use the timestamp below to schedule this.
         self._send_initial_preset_timestamp = None
         self._send_initial_preset_wait_time_sec = 0.1
@@ -204,7 +225,11 @@ class NymphesMIDI:
         self._param_set_max_wait_time_sec = 1.0
         self._param_set_last_timestamp = None
 
-        # After sending the initial preset, wait a short time and then
+        # Don't send an entire preset until this time, so that Nymphes
+        # has a moment after connecting
+        self._preset_snapshot_not_before_timestamp = 0.0
+
+        # After connecting (and sending any settings), wait a short time and then
         # request a full preset dump via SYSEX.
         # We use the timestamp below to schedule the dump.
         self._send_full_sysex_dump_request_timestamp = None
@@ -281,8 +306,12 @@ class NymphesMIDI:
         # registered clients can be told what is loaded. A tuple of
         # (name, value) using loaded_preset, loaded_file or
         # loaded_init_file, or None if it is not known.
-        # We start with the init preset's settings.
-        self._curr_preset_event = (PresetEvents.loaded_init_file.value, str(self.init_preset_filepath))
+        # No preset is loaded at first.
+        self._curr_preset_event = None
+
+        # Whether any parameter has arrived from Nymphes as MIDI CC while
+        # waiting for preset data
+        self._received_preset_data_via_cc = False
 
         # Which preset file in the presets directory each preset slot
         # matches (all parameters equal). The key is a preset slot tuple,
@@ -414,7 +443,8 @@ class NymphesMIDI:
     def curr_preset_object(self):
         """
         Returns a copy of the current preset object.
-        Returns None if Nymphes is not connected.
+        If parameters_known is False, then some of its values are
+        only placeholders.
         :return:
         """
         return copy.deepcopy(self._curr_preset_object) if self._curr_preset_object is not None else None
@@ -599,6 +629,13 @@ class NymphesMIDI:
         return self._curr_preset_event
 
     @property
+    def parameters_known(self):
+        """
+        Returns True if the values of all of Nymphes' current parameters are known.
+        """
+        return len(self._unknown_params) == 0
+
+    @property
     def unsaved_changes(self):
         """
         Returns True if settings have changed since the current preset was loaded or saved.
@@ -733,7 +770,8 @@ class NymphesMIDI:
                 time.time() - self._preset_snapshot_last_timestamp >= \
                 self._preset_snapshot_timer_interval_sec:
 
-            if self._preset_snapshot_needed:
+            if self._preset_snapshot_needed and \
+                    time.time() >= self._preset_snapshot_not_before_timestamp:
 
                 if self.nymphes_connected:
                     # Generate a list of bytes in the MIDI SYSEX format used by Nymphes
@@ -763,7 +801,13 @@ class NymphesMIDI:
                 self._preset_snapshot_needed = False
                 self._preset_snapshot_last_timestamp = time.time()
 
-        # Recall First Preset Timer
+        # Held Parameters Timer
+        #
+        if self._held_params_timestamp is not None and self.nymphes_connected and \
+                time.time() >= self._held_params_timestamp + self._held_params_wait_time_sec:
+            self._send_held_params()
+
+        # Send Current Settings After Connecting Timer
         #
         if self._send_initial_preset_timestamp is not None:
             now = time.time()
@@ -801,6 +845,12 @@ class NymphesMIDI:
                 # It is time to stop waiting for preset data from Nymphes
                 #
                 self._stop_waiting_for_preset_data_from_nymphes()
+
+                # If the preset only arrived as MIDI CC (ie: on Windows), then
+                # this is all that we will get
+                if self._received_preset_data_via_cc and not self.parameters_known:
+                    self._set_all_params_known()
+                    self.send_current_preset_notifications()
 
         # Ignore Nymphes Control Change Messages Timer
         #
@@ -1199,6 +1249,7 @@ class NymphesMIDI:
 
     def save_to_preset(self, preset_type, bank_name, preset_number):
         """
+        Raises an Exception if the current parameters are not all known.
         A convenience method for sending the current settings
         to Nymphes as a SYSEX message, using a persistent import type
         so the preset is stored in one of Nymphes' preset slots. It
@@ -1208,6 +1259,8 @@ class NymphesMIDI:
         :param preset_number: (int): 1 to 7 or None if non-persistent
         :return:
         """
+        self._raise_if_params_unknown()
+
         self._send_preset_object_to_nymphes_preset_slot(
             preset_object=self._curr_preset_object,
             preset_type=preset_type,
@@ -1320,6 +1373,7 @@ class NymphesMIDI:
         if self.nymphes_connected:
             # Load the preset file as the current preset
             self._curr_preset_object = NymphesPreset(filepath=filepath)
+            self._set_all_params_known()
 
             # Reset the unsaved changes flag
             self._unsaved_changes = False
@@ -1457,6 +1511,7 @@ class NymphesMIDI:
             self.logger.info(f'About to load init preset file at {self.init_preset_filepath}')
 
             self._curr_preset_object = NymphesPreset(filepath=self.init_preset_filepath)
+            self._set_all_params_known()
 
             # Reset the unsaved changes flag
             self._unsaved_changes = False
@@ -1481,7 +1536,7 @@ class NymphesMIDI:
         changes.
         :return:
         """
-        if self.nymphes_connected:
+        if self.nymphes_connected and self.parameters_known:
             self.logger.info('About to send the current preset')
 
             # Notify Client
@@ -1500,9 +1555,12 @@ class NymphesMIDI:
     def save_to_file(self, filepath):
         """
         Save to a preset file.
+        Raises an Exception if the current parameters are not all known.
         :param filepath: Path or str
         :return:
         """
+        self._raise_if_params_unknown()
+
         # Save to a preset file at filepath
         self._curr_preset_object.save_preset_file(filepath)
 
@@ -1593,6 +1651,10 @@ class NymphesMIDI:
         A float should only be used for float-valued parameters. The
         entire updated preset will be sent out as a SYSEX message.
 
+        If some parameters are not known, then the entire preset can't be
+        sent. Float-valued parameters are sent as a MIDI CC instead, and
+        those with no MIDI CC are sent once all parameters are known.
+
         Raises an Exception if param_name is invalid.
         Raises an Exception if no value is supplied, or if both int_value
         and float_value are supplied.
@@ -1629,6 +1691,7 @@ class NymphesMIDI:
             #
             # Set the parameter
             val_changed = self._curr_preset_object.set_int(param_name, int_value)
+            val_changed = self._set_param_known(param_name) or val_changed
 
             # Send MIDI Control Change messages to Nymphes and MIDI Output
             # Ports if there is an associated MIDI CC for the parameter
@@ -1640,41 +1703,7 @@ class NymphesMIDI:
                 # This parameter has an associated MIDI CC.
                 #
 
-                #
-                # Before sending MIDI Control Change Message, determine whether
-                # we need to first set the modulation source
-                #
-                mod_source = NymphesPreset.mod_source_for_param_name(param_name)
-                if mod_source is not None:
-                    mod_source_names = ['lfo2', 'mod_wheel', 'velocity', 'aftertouch']
-
-                    # Create a MIDI message to send
-                    msg = mido.Message('control_change',
-                                       channel=self.nymphes_midi_channel - 1,
-                                       control=30,
-                                       value=mod_source_names.index(mod_source))
-
-                    # Send to Nymphes
-                    self._send_to_nymphes(msg)
-
-                    # Send to connected MIDI Output ports
-                    self._send_to_all_connected_midi_output_ports(msg)
-
-                #
-                # Send the MIDI CC Message for the parameter itself
-                #
-
-                # Create a MIDI message
-                msg = mido.Message('control_change',
-                                   channel=self.nymphes_midi_channel - 1,
-                                   control=control,
-                                   value=int_value)
-
-                # Send to Nymphes
-                self._send_to_nymphes(msg)
-
-                # Send to connected MIDI Output ports
-                self._send_to_all_connected_midi_output_ports(msg)
+                self._send_param_cc(param_name, control, int_value)
 
             else:
                 #
@@ -1682,7 +1711,7 @@ class NymphesMIDI:
                 # so we need to send the entire updated preset as a
                 # SYSEX message
                 #
-                self._preset_snapshot_needed = True
+                self._send_preset_or_hold_param(param_name)
 
         elif float_value is not None:
             #
@@ -1691,9 +1720,10 @@ class NymphesMIDI:
 
             # Update the parameter's value
             val_changed = self._curr_preset_object.set_float(param_name, float_value)
+            val_changed = self._set_param_known(param_name) or val_changed
 
             # We need to send the entire updated preset via SYSEX
-            self._preset_snapshot_needed = True
+            self._send_preset_or_hold_param(param_name)
 
         # If a parameter value was changed in this whole process
         # then send a notification that there are unsaved changes
@@ -1701,6 +1731,130 @@ class NymphesMIDI:
         if val_changed and not self._unsaved_changes:
             self._unsaved_changes = True
             self.add_notification(PresetEvents.unsaved_changes.value)
+
+    def _send_param_cc(self, param_name, control, value):
+        """
+        Send a parameter's value as a MIDI Control Change message to
+        Nymphes and connected MIDI Output ports.
+        :param param_name: str
+        :param control: (int) The parameter's MIDI CC number
+        :param value: (int) 0 to 127
+        :return:
+        """
+        #
+        # Before sending MIDI Control Change Message, determine whether
+        # we need to first set the modulation source
+        #
+        mod_source = NymphesPreset.mod_source_for_param_name(param_name)
+        if mod_source is not None:
+            mod_source_names = ['lfo2', 'mod_wheel', 'velocity', 'aftertouch']
+
+            # Create a MIDI message to send
+            msg = mido.Message('control_change',
+                               channel=self.nymphes_midi_channel - 1,
+                               control=30,
+                               value=mod_source_names.index(mod_source))
+
+            # Send to Nymphes
+            self._send_to_nymphes(msg)
+
+            # Send to connected MIDI Output ports
+            self._send_to_all_connected_midi_output_ports(msg)
+
+        #
+        # Send the MIDI CC Message for the parameter itself
+        #
+
+        # Create a MIDI message
+        msg = mido.Message('control_change',
+                           channel=self.nymphes_midi_channel - 1,
+                           control=control,
+                           value=value)
+
+        # Send to Nymphes
+        self._send_to_nymphes(msg)
+
+        # Send to connected MIDI Output ports
+        self._send_to_all_connected_midi_output_ports(msg)
+
+    def _send_preset_or_hold_param(self, param_name):
+        """
+        A parameter has been set that needs the entire preset to be sent
+        via SYSEX. If some parameters are not known then hold it instead.
+        """
+        with self._unknown_params_lock:
+            if self.parameters_known:
+                self._preset_snapshot_needed = True
+            else:
+                self._hold_params([param_name])
+
+    def _hold_params(self, param_names):
+        with self._unknown_params_lock:
+            self._held_params.update(dict.fromkeys(param_names))
+            self._send_preset_when_known = True
+            if self._held_params and self._held_params_timestamp is None:
+                self._held_params_timestamp = time.time()
+
+    def _send_held_params(self):
+        """
+        Send held parameters as MIDI CC. Those with no MIDI CC remain
+        held until all parameters are known.
+        """
+        with self._unknown_params_lock:
+            self._held_params_timestamp = None
+            for param_name in list(self._held_params):
+                control = NymphesPreset.midi_cc_for_param_name(param_name)
+                if control is None:
+                    continue
+
+                if param_name == 'osc.legato.value':
+                    value = 127 if self._curr_preset_object.get_int(param_name) == 1 else 0
+                elif NymphesPreset.type_for_param_name(param_name) == float:
+                    value = int(round(self._curr_preset_object.get_float(param_name)))
+                else:
+                    value = self._curr_preset_object.get_int(param_name)
+
+                self._send_param_cc(param_name, control, value)
+                del self._held_params[param_name]
+
+    def _set_param_known(self, param_name):
+        """
+        A parameter's value has been received.
+        :return: True if it was not known before
+        """
+        with self._unknown_params_lock:
+            if param_name not in self._unknown_params:
+                return False
+
+            self._unknown_params.discard(param_name)
+
+            if self.parameters_known:
+                # That was the last one
+                self.logger.info('All parameters are now known')
+                send_preset = self._send_preset_when_known
+                notify_params = self._notify_params_when_known
+                self._set_all_params_known()
+                if send_preset:
+                    self._preset_snapshot_needed = True
+                if notify_params:
+                    self.send_current_preset_notifications()
+
+            return True
+
+    def _set_all_params_known(self):
+        """
+        The current preset object now has the values of all parameters.
+        """
+        with self._unknown_params_lock:
+            self._unknown_params.clear()
+            self._held_params.clear()
+            self._held_params_timestamp = None
+            self._send_preset_when_known = False
+            self._notify_params_when_known = False
+
+    def _raise_if_params_unknown(self):
+        if not self.parameters_known:
+            raise Exception("Nymphes' current parameters are not known. Load a preset or set all parameters first")
 
     def set_mod_wheel(self, value):
         """
@@ -1845,7 +1999,7 @@ class NymphesMIDI:
         :param msg: A mido MIDI Message object
         :return:
         """
-        # Nymphes has just connected and is about to be sent a preset.
+        # Nymphes has just connected again and is about to be sent the current settings.
         # Any settings it sends before then (ie: as it starts up) must
         # not replace the current ones.
         if self._send_initial_preset_timestamp is not None and \
@@ -1978,6 +2132,9 @@ class NymphesMIDI:
                             # Set the parameter value in the current preset
                             try:
                                 was_new_value = self._curr_preset_object.set_int(param_names_for_this_cc[0], msg.value)
+                                was_new_value = self._set_param_known(param_names_for_this_cc[0]) or was_new_value
+                                if self._waiting_for_preset_data_from_nymphes:
+                                    self._received_preset_data_via_cc = True
                                 if was_new_value or self._waiting_for_preset_data_from_nymphes:
                                     #
                                     # This was a new value for the parameter,
@@ -2020,6 +2177,9 @@ class NymphesMIDI:
                                     # Set the parameter value in the current preset
                                     try:
                                         was_new_value = self._curr_preset_object.set_int(param_name, msg.value)
+                                        was_new_value = self._set_param_known(param_name) or was_new_value
+                                        if self._waiting_for_preset_data_from_nymphes:
+                                            self._received_preset_data_via_cc = True
                                         if was_new_value or self._waiting_for_preset_data_from_nymphes:
                                             #
                                             # This was a new value for the parameter,
@@ -2270,7 +2430,8 @@ class NymphesMIDI:
                             # Set the parameter value in the current preset
                             if msg.value in [0, 127]:
                                 try:
-                                    if self._curr_preset_object.set_int(param_names_for_this_cc[0], 1 if msg.value == 127 else 0):
+                                    was_new_value = self._curr_preset_object.set_int(param_names_for_this_cc[0], 1 if msg.value == 127 else 0)
+                                    if self._set_param_known(param_names_for_this_cc[0]) or was_new_value:
                                         #
                                         # This was a new value for the parameter
                                         #
@@ -2299,7 +2460,8 @@ class NymphesMIDI:
 
                             # Set the parameter value in the current preset
                             try:
-                                if self._curr_preset_object.set_int(param_names_for_this_cc[0], msg.value):
+                                was_new_value = self._curr_preset_object.set_int(param_names_for_this_cc[0], msg.value)
+                                if self._set_param_known(param_names_for_this_cc[0]) or was_new_value:
                                     #
                                     # This was a new value for the parameter
                                     #
@@ -2337,7 +2499,8 @@ class NymphesMIDI:
 
                                 # Set the parameter value in the current preset
                                 try:
-                                    if self._curr_preset_object.set_int(param_name, msg.value):
+                                    was_new_value = self._curr_preset_object.set_int(param_name, msg.value)
+                                    if self._set_param_known(param_name) or was_new_value:
                                         #
                                         # This was a new value for the parameter
                                         #
@@ -2452,6 +2615,7 @@ class NymphesMIDI:
                 # This is now the current preset.
                 # Store a copy of it.
                 self._curr_preset_object = copy.deepcopy(p)
+                self._set_all_params_known()
 
                 # Store the key to the current preset
                 self._curr_preset_dict_key = preset_key
@@ -2504,11 +2668,32 @@ class NymphesMIDI:
             self.nymphes_midi_ports
         )
 
-        # Schedule the sending of the current settings
-        self._send_initial_preset_timestamp = time.time() + self._send_initial_preset_wait_time_sec
+        now = time.time()
+        self._preset_snapshot_not_before_timestamp = now + self._send_initial_preset_wait_time_sec
 
-        # A full preset dump is requested once they have been sent
-        self._send_full_sysex_dump_request_timestamp = None
+        with self._unknown_params_lock:
+            if self.parameters_known:
+                # Schedule the sending of the current settings
+                self._send_initial_preset_timestamp = now + self._send_initial_preset_wait_time_sec
+
+                # A full preset dump is requested once they have been sent
+                self._send_full_sysex_dump_request_timestamp = None
+
+            else:
+                # Don't send any settings. Let clients know that we don't
+                # know what they are, so they can request what they want.
+                self._send_initial_preset_timestamp = None
+                self.add_notification(PresetEvents.parameters_unknown.value)
+
+                # Any that have been set already need to be sent
+                known_params = [name for name in NymphesPreset.all_param_names() if name not in self._unknown_params]
+                if known_params:
+                    self._hold_params(known_params)
+
+                # Schedule a full preset dump request
+                self._send_full_sysex_dump_request_timestamp = now + \
+                    self._send_initial_preset_wait_time_sec + \
+                    self._send_full_sysex_dump_request_wait_time_sec
 
     def _on_nymphes_disconnected(self):
         self.logger.info('Nymphes Disconnected')
@@ -2817,6 +3002,8 @@ class NymphesMIDI:
 
     def _start_waiting_for_preset_data(self):
         self._unsaved_changes = False
+        self._received_preset_data_via_cc = False
+
         # Set the flag to True
         self._waiting_for_preset_data_from_nymphes = True
 
@@ -2839,3 +3026,13 @@ class NymphesMIDI:
         """
         for param_name in NymphesPreset.all_param_names():
             self.add_curr_preset_param_notification(param_name)
+
+    def notify_params_when_known(self):
+        """
+        A client has registered while there are unknown parameters. If
+        some have already been set then it has missed them, so send all
+        parameters once they are known.
+        """
+        with self._unknown_params_lock:
+            if 0 < len(self._unknown_params) < len(NymphesPreset.all_param_names()):
+                self._notify_params_when_known = True

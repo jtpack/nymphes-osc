@@ -169,7 +169,9 @@ but cannot reply to them as it doesn't know which port they are listening on.
 
 If a registered client becomes unreachable, it is automatically unregistered.
 
-When a client registers while a Nymphes is connected, the server tells it which preset is loaded by sending the message it would have received when that preset was loaded: `/loaded_preset`, `/loaded_file` or `/loaded_init_file` (saving to a slot or file counts as loading it). nymphes-osc starts with the init file loaded, so a preset is always known unless settings have since arrived as a preset dump from a MIDI input port; then no preset message is sent. If there are unsaved changes, `/unsaved_changes` follows. Before these, the client gets `/received_preset_dump_from_nymphes` for each preset slot Nymphes has sent a dump for, so it can tell which slots are empty (Nymphes sends no dump for an empty slot), followed by `/preset_matches_file` for each slot that matches a preset file and `/preset_matches_factory_preset` for each slot that matches a factory preset.
+When a client registers while a Nymphes is connected, the server tells it which preset is loaded by sending the message it would have received when that preset was loaded: `/loaded_preset`, `/loaded_file` or `/loaded_init_file` (saving to a slot or file counts as loading it). No preset message is sent if no preset has been loaded since nymphes-osc started, or if settings have since arrived as a preset dump from a MIDI input port. If there are unsaved changes, `/unsaved_changes` follows. Before these, the client gets `/received_preset_dump_from_nymphes` for each preset slot Nymphes has sent a dump for, so it can tell which slots are empty (Nymphes sends no dump for an empty slot), followed by `/preset_matches_file` for each slot that matches a preset file and `/preset_matches_factory_preset` for each slot that matches a factory preset.
+
+nymphes-osc does not load a preset by itself, and it can't ask Nymphes for its current parameters. So until a preset is loaded or clients have set every parameter, it doesn't know what they are. If so, a client gets `/parameters_unknown` when it registers, rather than the parameters. It can then request what it wants, such as by loading a preset or by sending all of its own parameters. Once the parameters are known, clients get all of them when they register while a Nymphes is connected, and Nymphes is sent them again if it is disconnected and reconnected.
 
 #### /register_client
 - Description: Register an OSC client specifying the port. The sender's IP address will be detected and used as the client's IP address.
@@ -234,7 +236,7 @@ When a client registers while a Nymphes is connected, the server tells it which 
     - Description: Filepath to load
 
 #### /load_init_file
-- Description: Load the init preset file (init.txt). nymphes-osc starts with this preset's settings. Whenever Nymphes connects, it is sent the current settings, including any changes clients have made while it was not connected.
+- Description: Load the init preset file (init.txt). It is only loaded when a client requests it.
 - Arguments: None
 
 ### Saving to Preset Slots
@@ -1348,6 +1350,10 @@ The OSC messages themselves are not relayed to other connected OSC clients.
 
 #### /unsaved_changes
 - Description: There are unsaved changes since the current preset was loaded or saved. Sent once, on the first change after a load or save, and also to a newly registered client if there are unsaved changes at that time.
+- Arguments: None
+
+#### /parameters_unknown
+- Description: nymphes-osc doesn't know Nymphes' current parameters, because no preset has been loaded and clients have not set every parameter. Sent to a client when it registers, and to all clients when Nymphes connects. The parameters are not sent. They become known when a preset is loaded (by a client or on Nymphes itself), or when clients have set every parameter. Until then, parameters can be set individually, but fractional values are rounded, chord settings are not sent to Nymphes, and `/save_to_preset` and `/save_to_file` result in an `/error`.
 - Arguments: None
 
 ## MIDI Port Events
