@@ -190,11 +190,19 @@ class NymphesMIDI:
         # MIDI output ports.
         self._midi_feedback_suppression_messages_list = []
 
-        # Upon connecting to Nymphes, wait a short time and then
-        # load the init preset file.
+        # Upon connecting to Nymphes, wait a short time and then send it
+        # the current settings. These are the init preset's until
+        # something changes them.
         # We use the timestamp below to schedule this.
         self._send_initial_preset_timestamp = None
         self._send_initial_preset_wait_time_sec = 0.1
+
+        # A client may respond to Nymphes connecting by setting all of
+        # its parameters. Wait until none have been set for this long,
+        # so that we don't send clients a mixture of old and new values.
+        self._param_set_settle_time_sec = 0.1
+        self._param_set_max_wait_time_sec = 1.0
+        self._param_set_last_timestamp = None
 
         # After sending the initial preset, wait a short time and then
         # request a full preset dump via SYSEX.
@@ -273,7 +281,8 @@ class NymphesMIDI:
         # registered clients can be told what is loaded. A tuple of
         # (name, value) using loaded_preset, loaded_file or
         # loaded_init_file, or None if it is not known.
-        self._curr_preset_event = None
+        # We start with the init preset's settings.
+        self._curr_preset_event = (PresetEvents.loaded_init_file.value, str(self.init_preset_filepath))
 
         # Which preset file in the presets directory each preset slot
         # matches (all parameters equal). The key is a preset slot tuple,
@@ -757,14 +766,22 @@ class NymphesMIDI:
         # Recall First Preset Timer
         #
         if self._send_initial_preset_timestamp is not None:
-            if time.time() >= self._send_initial_preset_timestamp:
+            now = time.time()
+            params_settled = self._param_set_last_timestamp is None or \
+                now - self._param_set_last_timestamp >= self._param_set_settle_time_sec or \
+                now >= self._send_initial_preset_timestamp + self._param_set_max_wait_time_sec
+
+            if now >= self._send_initial_preset_timestamp and params_settled:
                 #
-                # It is time to load the init preset file
+                # It is time to send the current settings
                 #
-                self.load_init_file()
+                self.send_current_preset()
 
                 # Reset the timestamp
                 self._send_initial_preset_timestamp = None
+
+                # Schedule a full preset dump request a short time later
+                self._send_full_sysex_dump_request_timestamp = now + self._send_full_sysex_dump_request_wait_time_sec
 
         # Nymphes Full Dump Request Timer
         #
@@ -1456,6 +1473,30 @@ class NymphesMIDI:
             # Send the preset to Nymphes and connected MIDI Output ports
             self._preset_snapshot_needed = True
 
+    def send_current_preset(self):
+        """
+        Send the current settings, including any unsaved changes, to
+        Nymphes and connected MIDI Output ports. Clients are told which
+        preset is loaded, its parameters, and whether there are unsaved
+        changes.
+        :return:
+        """
+        if self.nymphes_connected:
+            self.logger.info('About to send the current preset')
+
+            # Notify Client
+            if self._curr_preset_event is not None:
+                self.add_notification(*self._curr_preset_event)
+
+            # Send all parameters to the client
+            self.send_current_preset_notifications()
+
+            if self._unsaved_changes:
+                self.add_notification(PresetEvents.unsaved_changes.value)
+
+            # Send the preset to Nymphes and connected MIDI Output ports
+            self._preset_snapshot_needed = True
+
     def save_to_file(self, filepath):
         """
         Save to a preset file.
@@ -1564,6 +1605,8 @@ class NymphesMIDI:
         # If there is no current preset, then don't do anything
         if self._curr_preset_object is None:
             return
+
+        self._param_set_last_timestamp = time.time()
 
         # Make sure param_name is valid
         if param_name not in NymphesPreset.all_param_names():
@@ -1802,6 +1845,14 @@ class NymphesMIDI:
         :param msg: A mido MIDI Message object
         :return:
         """
+        # Nymphes has just connected and is about to be sent a preset.
+        # Any settings it sends before then (ie: as it starts up) must
+        # not replace the current ones.
+        if self._send_initial_preset_timestamp is not None and \
+                msg.type in ('sysex', 'control_change', 'program_change'):
+            self.logger.debug(f'Ignoring message from newly-connected Nymphes ({msg})')
+            return
+
         if msg.type == 'sysex':
             # Try to interpret this SYSEX message as a Nymphes preset
             try:
@@ -2453,22 +2504,20 @@ class NymphesMIDI:
             self.nymphes_midi_ports
         )
 
-        # Schedule the sending of the init preset
+        # Schedule the sending of the current settings
         self._send_initial_preset_timestamp = time.time() + self._send_initial_preset_wait_time_sec
 
-        # Schedule a full preset dump request a short time later
-        self._send_full_sysex_dump_request_timestamp = self._send_initial_preset_timestamp + self._send_full_sysex_dump_request_wait_time_sec
+        # A full preset dump is requested once they have been sent
+        self._send_full_sysex_dump_request_timestamp = None
 
     def _on_nymphes_disconnected(self):
         self.logger.info('Nymphes Disconnected')
 
-        # Clear out all_presets_dict
+        # Clear out all_presets_dict. The current preset is kept, as its
+        # settings are sent to Nymphes when it reconnects.
         #
         self._curr_preset_dict_key = None
         self._nymphes_memory_slots_dict = {}
-
-        # We no longer know what the Nymphes has loaded
-        self._curr_preset_event = None
         self._clear_slot_file_paths()
 
         # Notify client
