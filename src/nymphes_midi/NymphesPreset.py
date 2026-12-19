@@ -1435,7 +1435,7 @@ class NymphesPreset:
         'lfo2.wave.value':
             {'cc': 25,
              'mod_source': None,
-             'preset_name': 'main.lfo_wave',
+             'preset_name': 'lfo_2.lfo_wave',
              'type': float,
              'min': 0.0,
              'max': 127.0
@@ -1481,7 +1481,7 @@ class NymphesPreset:
         'lfo2.delay.value':
             {'cc': 26,
              'mod_source': None,
-             'preset_name': 'main.lfo_delay',
+             'preset_name': 'lfo_2.lfo_delay',
              'type': float,
              'min': 0.0,
              'max': 127.0
@@ -1527,7 +1527,7 @@ class NymphesPreset:
         'lfo2.fade.value':
             {'cc': 27,
              'mod_source': None,
-             'preset_name': 'main.lfo_fade',
+             'preset_name': 'lfo_2.lfo_fade',
              'type': float,
              'min': 0.0,
              'max': 127.0
