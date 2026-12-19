@@ -25,6 +25,7 @@ class PresetEvents(Enum):
     parameters_unknown = 'parameters_unknown'
     preset_matches_file = 'preset_matches_file'
     preset_matches_factory_preset = 'preset_matches_factory_preset'
+    preset_fingerprint = 'preset_fingerprint'
 
     @staticmethod
     def all_values():
@@ -51,5 +52,6 @@ class PresetEvents(Enum):
             PresetEvents.unsaved_changes_cleared.value,
             PresetEvents.parameters_unknown.value,
             PresetEvents.preset_matches_file.value,
-            PresetEvents.preset_matches_factory_preset.value
+            PresetEvents.preset_matches_factory_preset.value,
+            PresetEvents.preset_fingerprint.value
         ]

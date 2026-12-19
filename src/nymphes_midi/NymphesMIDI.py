@@ -5,6 +5,7 @@ import threading
 from pathlib import Path
 import logging
 from logging.handlers import RotatingFileHandler
+import hashlib
 import os
 import platform
 import mido
@@ -319,6 +320,10 @@ class NymphesMIDI:
         # path as a str. Slots that match no file have no entry.
         self._slot_file_paths = {}
 
+        # A fingerprint of the settings in each preset slot. The key is a
+        # preset slot tuple and the value is a str (see _preset_fingerprint).
+        self._slot_fingerprints = {}
+
         # Parameter values of the preset files in the presets directory,
         # so files are only read again when they change. The key is the
         # file's path as a str and the value is (mtime, signature).
@@ -518,6 +523,27 @@ class NymphesMIDI:
         with self._slot_file_lock:
             return dict(self._slot_factory_preset_names)
 
+    @property
+    def slot_fingerprints(self):
+        """
+        Returns a fingerprint of the settings in each preset slot we have received.
+        :return: A dict with (preset_type, bank_name, preset_number) keys
+        and str values.
+        """
+        with self._slot_file_lock:
+            return dict(self._slot_fingerprints)
+
+    @staticmethod
+    def _preset_fingerprint(preset_signature):
+        """
+        A short text which is the same for presets with equal parameters,
+        and stays the same when nymphes-osc is restarted, so that clients
+        can store it.
+        :param preset_signature: See _preset_signature
+        :return: A str of 16 hexadecimal digits
+        """
+        return hashlib.sha256(','.join(map(str, preset_signature)).encode('ascii')).hexdigest()[:16]
+
     @staticmethod
     def _preset_signature(preset_object):
         """
@@ -567,6 +593,9 @@ class NymphesMIDI:
         slot no longer matches a file, or a preset_matches_factory_preset
         notification: (preset_type, bank_name, preset_number, name),
         where name is '' if the slot no longer matches a factory preset.
+        Clients are also sent a preset_fingerprint notification:
+        (preset_type, bank_name, preset_number, fingerprint) for any slot
+        whose settings have changed.
         When several files match, the alphabetically first file name is
         used.
         :param preset_keys: The slots to check, or None for all slots
@@ -585,6 +614,12 @@ class NymphesMIDI:
                 preset_object = slots.get(key)
                 preset_signature = self._preset_signature(preset_object) \
                     if preset_object is not None else None
+                if preset_signature is not None:
+                    fingerprint = self._preset_fingerprint(preset_signature)
+                    if self._slot_fingerprints.get(key) != fingerprint:
+                        self._slot_fingerprints[key] = fingerprint
+                        self.add_notification(PresetEvents.preset_fingerprint.value, (*key, fingerprint))
+
                 path = files_by_signature.get(preset_signature, '')
                 factory_preset_name = self._factory_preset_names_by_signature.get(preset_signature, '')
 
@@ -610,12 +645,13 @@ class NymphesMIDI:
     def _clear_slot_file_paths(self):
         """
         Forget which files and factory presets the preset slots match,
-        without notifying clients (they clear their own on
+        and their fingerprints, without notifying clients (they clear their own on
         /requested_preset_dump and /nymphes_disconnected).
         """
         with self._slot_file_lock:
             self._slot_file_paths = {}
             self._slot_factory_preset_names = {}
+            self._slot_fingerprints = {}
 
     @property
     def curr_preset_event(self):
@@ -2054,6 +2090,12 @@ class NymphesMIDI:
                     # If we were waiting for preset data, we now have it
                     if self._waiting_for_preset_data_from_nymphes:
                         self._stop_waiting_for_preset_data_from_nymphes()
+
+                        # A preset has just been loaded from this slot, so this is what
+                        # the slot holds. It may have been changed on Nymphes itself.
+                        if preset_key == (self._curr_preset_type, *self._curr_preset_bank_and_number):
+                            self._nymphes_memory_slots_dict[preset_key] = copy.deepcopy(self._curr_preset_object)
+                            self.update_slot_file_paths([preset_key])
 
                     # Start ignoring Control Change messages from Nymphes for a short time,
                     # as the SYSEX message provided all parameter values with higher

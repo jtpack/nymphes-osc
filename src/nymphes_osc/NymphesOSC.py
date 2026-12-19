@@ -12,7 +12,6 @@ from nymphes_midi.MidiConnectionEvents import MidiConnectionEvents
 from nymphes_osc.file_locations import get_data_files_directory_path
 import ifaddr
 import logging
-from logging.handlers import RotatingFileHandler
 from pathlib import Path
 import os
 import platform
@@ -61,9 +60,50 @@ if not logs_directory_path.exists():
     except Exception as e:
         logger.critical(f'Failed to create data files directory at {logs_directory_path}: {e}')
 
-file_handler = logging.FileHandler(logs_directory_path / 'log.txt', mode='w')
-file_handler.setFormatter(log_formatter)
-logger.addHandler(file_handler)
+# The log file is named after the server port, so it is opened by
+# set_up_file_logging() once the port is known
+_file_handler = None
+_file_handler_port = None
+
+
+def set_up_file_logging(server_port):
+    """
+    Log to log-<server_port>.txt in the logs directory, so that servers
+    running at the same time on different ports have separate logs.
+    The log from the last time this port was used is kept as
+    log-<server_port>-previous.txt.
+    Does nothing if already logging to this port's file.
+    """
+    global _file_handler, _file_handler_port
+
+    if _file_handler is not None and _file_handler_port == server_port:
+        return
+
+    log_file_path = logs_directory_path / f'log-{server_port}.txt'
+
+    # Keep the previous log
+    try:
+        if log_file_path.exists():
+            log_file_path.replace(logs_directory_path / f'log-{server_port}-previous.txt')
+    except OSError as e:
+        logger.warning(f'Failed to keep the previous log file {log_file_path}: {e}')
+
+    try:
+        new_handler = logging.FileHandler(log_file_path, mode='w')
+    except OSError as e:
+        logger.warning(f'Failed to open log file {log_file_path}: {e}')
+        return
+
+    new_handler.setFormatter(log_formatter)
+    logger.addHandler(new_handler)
+
+    # Stop logging to another port's file
+    if _file_handler is not None:
+        logger.removeHandler(_file_handler)
+        _file_handler.close()
+
+    _file_handler = new_handler
+    _file_handler_port = server_port
 
 
 def osc_address_from_parameter_name(parameter_name):
@@ -106,6 +146,9 @@ class NymphesOSC:
                 return "CRITICAL"
             else:
                 return f"{log_level}"
+
+        # Start logging to this port's file, if that hasn't been done already
+        set_up_file_logging(server_port)
 
         # Get logger
         self.logger = logging.getLogger('nymphes-osc.nymphes_osc')
@@ -507,6 +550,16 @@ class NymphesOSC:
                 msg.add_arg(bank_name)
                 msg.add_arg(preset_number)
                 msg.add_arg(name)
+                msg = msg.build()
+                client.send(msg)
+
+            # and a fingerprint of each slot's settings
+            for (preset_type, bank_name, preset_number), fingerprint in self._nymphes_midi.slot_fingerprints.items():
+                msg = OscMessageBuilder(address='/preset_fingerprint')
+                msg.add_arg(preset_type)
+                msg.add_arg(bank_name)
+                msg.add_arg(preset_number)
+                msg.add_arg(fingerprint)
                 msg = msg.build()
                 client.send(msg)
 

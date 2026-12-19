@@ -1,3 +1,5 @@
+- Added /preset_fingerprint, which lets clients tell whether a preset slot's settings have changed since they last saw it, even after nymphes-osc has been restarted.
+- Each server now writes its own log file, named after its port (ie: log-1237.txt), instead of all sharing log.txt. The log from the last time the port was used is kept as log-1237-previous.txt.
 - Added the --exit_when_stdin_closes argument, so that a program that starts nymphes-osc can make sure it doesn't keep running without it.
 - Added /clear_current_preset, which clients can send before replacing all parameters with their own, so that the last loaded preset is no longer reported as the current one.
 - Added /clear_unsaved_changes, which clients can send after setting parameters that should not count as unsaved changes (ie: when opening a project). Clients are sent /unsaved_changes_cleared, or /parameters_unknown if some parameters are missing.

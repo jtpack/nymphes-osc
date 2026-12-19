@@ -2,7 +2,7 @@ import logging
 import os
 import threading
 
-from nymphes_osc.NymphesOSC import NymphesOSC
+from nymphes_osc.NymphesOSC import NymphesOSC, set_up_file_logging
 import time
 import argparse
 from pathlib import Path
@@ -107,6 +107,9 @@ def main():
     )
 
     args = parser.parse_args()
+
+    set_up_file_logging(args.server_port)
+    logger.setLevel(log_level_for_name(args.osc_log_level))
 
     if args.exit_when_stdin_closes:
         threading.Thread(target=exit_when_stdin_closes, daemon=True).start()
