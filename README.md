@@ -153,6 +153,11 @@ Make sure you have Cmake installed
   - Type: Flag.
   - Optional. If not supplied, then MIDI input and output ports will be enabled.
 
+`--exit_when_stdin_closes`
+  - Exits when standard input is closed. A program that starts nymphes-osc can use this, with a pipe as standard input, so that nymphes-osc does not keep running if that program exits or crashes.
+  - Type: Flag.
+  - Optional. If not supplied, then standard input is ignored.
+
 
 You can also use `nymphes-osc --help` to see a help message listing the arguments
 
@@ -244,7 +249,7 @@ nymphes-osc does not load a preset by itself, and it can't ask Nymphes for its c
 - Arguments: None
 
 #### /clear_unsaved_changes
-- Description: Treat the current settings as having no unsaved changes. Send this after setting parameters that should not count as changes (ie: after sending all of a project's parameters). Nothing is saved, and the parameters are not changed. All clients are sent `/unsaved_changes_cleared`. The next parameter change results in `/unsaved_changes`.
+- Description: Treat the current settings as having no unsaved changes. Send this after setting parameters that should not count as changes (ie: after sending all of a project's parameters). Nothing is saved, and the parameters are not changed. All clients are sent `/unsaved_changes_cleared`, or `/parameters_unknown` if some parameters are not known, so that the client can send them again. The next parameter change results in `/unsaved_changes`.
 - Arguments: None
 
 ### Saving to Preset Slots

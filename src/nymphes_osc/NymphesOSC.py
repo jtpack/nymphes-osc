@@ -618,6 +618,14 @@ class NymphesOSC:
         # Create the OSC Server and start it on a background thread
         #
         self._osc_server = BlockingOSCUDPServer((self.in_host, self.in_port), self._dispatcher)
+
+        # Make room for bursts of messages (ie: a client setting all
+        # parameters), as those that don't fit are lost
+        try:
+            self._osc_server.socket.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 1024 * 1024)
+        except OSError as e:
+            self.logger.warning(f'Failed to increase the size of the OSC receive buffer ({e})')
+
         self._osc_server_thread = threading.Thread(target=self._osc_server.serve_forever)
         self._osc_server_thread.start()
 

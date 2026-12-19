@@ -1,4 +1,6 @@
 import logging
+import os
+import threading
 
 from nymphes_osc.NymphesOSC import NymphesOSC
 import time
@@ -98,7 +100,16 @@ def main():
         help='Optional. If this flag is present, then do not scan for or use external MIDI input and output ports'
     )
 
+    parser.add_argument(
+        '--exit_when_stdin_closes',
+        action='store_true',
+        help='Optional. If this flag is present, then exit when standard input is closed. A program that starts nymphes-osc can use this so that nymphes-osc does not keep running without it.'
+    )
+
     args = parser.parse_args()
+
+    if args.exit_when_stdin_closes:
+        threading.Thread(target=exit_when_stdin_closes, daemon=True).start()
 
     if args.presets_directory_path == '':
         presets_directory_path = None
@@ -134,6 +145,21 @@ def main():
     except KeyboardInterrupt:
         logger.warning(f'nymphes-osc is about to close')
         nymphes_osc.stop_osc_server()
+
+
+def exit_when_stdin_closes():
+    """
+    Wait until standard input is closed, which also happens when the
+    program at its other end exits or crashes, and then exit at once.
+    """
+    try:
+        while os.read(0, 1024):
+            pass
+    except OSError:
+        pass
+
+    logging.getLogger('nymphes-osc.main').warning('Standard input was closed. nymphes-osc is about to close')
+    os._exit(0)
 
 
 def log_level_for_name(name):

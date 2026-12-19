@@ -1544,8 +1544,15 @@ class NymphesMIDI:
         """
         Treat the current settings as having no unsaved changes. The
         settings themselves are not changed or saved.
+        If some parameters are not known (ie: because messages setting
+        them were lost), then clients are told that instead.
         :return:
         """
+        if not self.parameters_known:
+            self.logger.warning(f'Not clearing unsaved changes, as {len(self._unknown_params)} parameters are not known')
+            self.add_notification(PresetEvents.parameters_unknown.value)
+            return
+
         self.logger.info('Clearing unsaved changes')
         self._unsaved_changes = False
 
