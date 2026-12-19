@@ -1,3 +1,5 @@
+- Added /clear_current_preset, which clients can send before replacing all parameters with their own, so that the last loaded preset is no longer reported as the current one.
+- Added /clear_unsaved_changes, which clients can send after setting parameters that should not count as unsaved changes (ie: when opening a project). Clients are sent /unsaved_changes_cleared.
 - nymphes-osc no longer loads the init preset, or any other, when it first connects to Nymphes. It waits for a client to request what it wants, such as by loading a preset or sending all of its parameters.
   - Added /parameters_unknown, which tells clients that Nymphes' current parameters are not known. It is sent instead of the parameters when a client registers, and when Nymphes connects.
   - Until all parameters are known, the current settings can't be saved to a preset slot or file.

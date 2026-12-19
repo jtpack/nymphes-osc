@@ -21,6 +21,7 @@ class PresetEvents(Enum):
     saved_preset_dump_from_midi_input_port_to_preset = 'saved_preset_dump_from_midi_input_port_to_preset'
     loaded_preset_dump_from_midi_input_port = 'loaded_preset_dump_from_midi_input_port'
     unsaved_changes = 'unsaved_changes'
+    unsaved_changes_cleared = 'unsaved_changes_cleared'
     parameters_unknown = 'parameters_unknown'
     preset_matches_file = 'preset_matches_file'
     preset_matches_factory_preset = 'preset_matches_factory_preset'
@@ -47,6 +48,7 @@ class PresetEvents(Enum):
             PresetEvents.received_preset_dump_from_nymphes.value,
             PresetEvents.saved_preset_dump_from_midi_input_port_to_preset.value,
             PresetEvents.unsaved_changes.value,
+            PresetEvents.unsaved_changes_cleared.value,
             PresetEvents.parameters_unknown.value,
             PresetEvents.preset_matches_file.value,
             PresetEvents.preset_matches_factory_preset.value

@@ -225,6 +225,16 @@ class NymphesOSC:
             needs_reply_address=True
         )
         self._dispatcher.map(
+            '/clear_current_preset',
+            self._on_osc_message_clear_current_preset,
+            needs_reply_address=True
+        )
+        self._dispatcher.map(
+            '/clear_unsaved_changes',
+            self._on_osc_message_clear_unsaved_changes,
+            needs_reply_address=True
+        )
+        self._dispatcher.map(
             '/request_preset_dump',
             self._on_osc_message_request_preset_dump,
             needs_reply_address=True
@@ -1027,6 +1037,30 @@ class NymphesOSC:
             status = f'Failed to save preset from Nymphes preset slot to file'
             self._send_error_message_to_osc_clients(status, str(e))
             self.logger.warning(f'{status}: {e}')
+
+    def _on_osc_message_clear_current_preset(self, sender_ip, address, *args):
+        """
+        A client is about to replace the current settings with its own,
+        so they no longer come from the preset that was loaded last.
+        :param sender_ip: This is the automatically-detected IP address of the sender
+        :param address: (str) The OSC address of the message
+        :param *args: The OSC message's arguments
+        :return:
+        """
+        self.logger.info(f'Received {address} from {sender_ip[0]}')
+        self._nymphes_midi.clear_current_preset()
+
+    def _on_osc_message_clear_unsaved_changes(self, sender_ip, address, *args):
+        """
+        A client wants the current settings to be treated as having no
+        unsaved changes
+        :param sender_ip: This is the automatically-detected IP address of the sender
+        :param address: (str) The OSC address of the message
+        :param *args: The OSC message's arguments
+        :return:
+        """
+        self.logger.info(f'Received {address} from {sender_ip[0]}')
+        self._nymphes_midi.clear_unsaved_changes()
 
     def _on_osc_message_load_init_file(self, sender_ip, address, *args):
         """

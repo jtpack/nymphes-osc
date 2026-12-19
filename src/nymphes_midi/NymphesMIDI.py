@@ -1528,6 +1528,31 @@ class NymphesMIDI:
             # Send the preset to Nymphes and connected MIDI Output ports
             self._preset_snapshot_needed = True
 
+    def clear_current_preset(self):
+        """
+        Forget which preset is loaded, as a client is about to replace
+        the current settings with its own. The settings themselves are
+        not changed.
+        :return:
+        """
+        self.logger.info('Clearing the current preset')
+        self._curr_preset_event = None
+        self._curr_preset_dict_key = None
+        self._unsaved_changes = False
+
+    def clear_unsaved_changes(self):
+        """
+        Treat the current settings as having no unsaved changes. The
+        settings themselves are not changed or saved.
+        :return:
+        """
+        self.logger.info('Clearing unsaved changes')
+        self._unsaved_changes = False
+
+        # Always notify clients, as an unsaved_changes notification may
+        # already be on its way to them
+        self.add_notification(PresetEvents.unsaved_changes_cleared.value)
+
     def send_current_preset(self):
         """
         Send the current settings, including any unsaved changes, to

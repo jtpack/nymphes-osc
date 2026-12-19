@@ -169,7 +169,7 @@ but cannot reply to them as it doesn't know which port they are listening on.
 
 If a registered client becomes unreachable, it is automatically unregistered.
 
-When a client registers while a Nymphes is connected, the server tells it which preset is loaded by sending the message it would have received when that preset was loaded: `/loaded_preset`, `/loaded_file` or `/loaded_init_file` (saving to a slot or file counts as loading it). No preset message is sent if no preset has been loaded since nymphes-osc started, or if settings have since arrived as a preset dump from a MIDI input port. If there are unsaved changes, `/unsaved_changes` follows. Before these, the client gets `/received_preset_dump_from_nymphes` for each preset slot Nymphes has sent a dump for, so it can tell which slots are empty (Nymphes sends no dump for an empty slot), followed by `/preset_matches_file` for each slot that matches a preset file and `/preset_matches_factory_preset` for each slot that matches a factory preset.
+When a client registers while a Nymphes is connected, the server tells it which preset is loaded by sending the message it would have received when that preset was loaded: `/loaded_preset`, `/loaded_file` or `/loaded_init_file` (saving to a slot or file counts as loading it). No preset message is sent if no preset has been loaded since nymphes-osc started, if a client has sent `/clear_current_preset`, or if settings have since arrived as a preset dump from a MIDI input port. If there are unsaved changes, `/unsaved_changes` follows. Before these, the client gets `/received_preset_dump_from_nymphes` for each preset slot Nymphes has sent a dump for, so it can tell which slots are empty (Nymphes sends no dump for an empty slot), followed by `/preset_matches_file` for each slot that matches a preset file and `/preset_matches_factory_preset` for each slot that matches a factory preset.
 
 nymphes-osc does not load a preset by itself, and it can't ask Nymphes for its current parameters. So until a preset is loaded or clients have set every parameter, it doesn't know what they are. If so, a client gets `/parameters_unknown` when it registers, rather than the parameters. It can then request what it wants, such as by loading a preset or by sending all of its own parameters. Once the parameters are known, clients get all of them when they register while a Nymphes is connected, and Nymphes is sent them again if it is disconnected and reconnected.
 
@@ -237,6 +237,14 @@ nymphes-osc does not load a preset by itself, and it can't ask Nymphes for its c
 
 #### /load_init_file
 - Description: Load the init preset file (init.txt). It is only loaded when a client requests it.
+- Arguments: None
+
+#### /clear_current_preset
+- Description: Forget which preset is loaded. Send this before replacing all parameters with a client's own (ie: when opening a project), so that clients are no longer told that the last preset is loaded. The parameters are not changed. The next parameter change results in `/unsaved_changes`.
+- Arguments: None
+
+#### /clear_unsaved_changes
+- Description: Treat the current settings as having no unsaved changes. Send this after setting parameters that should not count as changes (ie: after sending all of a project's parameters). Nothing is saved, and the parameters are not changed. All clients are sent `/unsaved_changes_cleared`. The next parameter change results in `/unsaved_changes`.
 - Arguments: None
 
 ### Saving to Preset Slots
@@ -1350,6 +1358,10 @@ The OSC messages themselves are not relayed to other connected OSC clients.
 
 #### /unsaved_changes
 - Description: There are unsaved changes since the current preset was loaded or saved. Sent once, on the first change after a load or save, and also to a newly registered client if there are unsaved changes at that time.
+- Arguments: None
+
+#### /unsaved_changes_cleared
+- Description: A client has sent `/clear_unsaved_changes`, so the current settings no longer count as having unsaved changes. This is not sent when a preset is loaded or saved, which also clears them.
 - Arguments: None
 
 #### /parameters_unknown
